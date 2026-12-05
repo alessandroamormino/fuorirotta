@@ -64,3 +64,7 @@ xcuserdata/
 # App Store Connect / firma iOS: mai nel repo (D-09)
 *.p8
 *.mobileprovision
+
+# graphify: grafo locale e istruzioni per Claude scritte da `graphify claude install`
+graphify-out/
+CLAUDE.md
