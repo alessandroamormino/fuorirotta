@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Event as PrismaEvent } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { decodeHtmlEntities } from "@/lib/utils";
@@ -134,12 +134,19 @@ export default async function EventDetailPage({
 		? { event: null, members: [] }
 		: await getEvent(eventId);
 
+	// Evento assente (rimosso dalla fonte o dalla pulizia dei vecchi): 404 vero,
+	// non la stessa pagina con 200 che Search Console segnala come "Soft 404".
+	// Funziona solo finche' nessun loading.tsx/<Suspense> sta sopra questa
+	// pagina: a stream iniziato Next non puo' piu' cambiare lo status (resta 200
+	// con un meta noindex).
+	if (!event) notFound();
+
 	// D-15: una riga membro reindirizza sempre alla canonica. `redirect()` di
 	// next/navigation e' la variante TEMPORANEA (mai la variante irreversibile
 	// esportata dallo stesso modulo, riservata ai redirect a vita intera): la
 	// fusione e' reversibile per progetto (DEDUP-05) e un redirect permanente
 	// resterebbe in cache del browser anche dopo l'annullamento della fusione.
-	if (event && event.canonicalEventId !== null) {
+	if (event.canonicalEventId !== null) {
 		redirect(`/eventi/${event.canonicalEventId}`);
 	}
 
