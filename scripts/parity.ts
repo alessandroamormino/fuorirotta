@@ -34,7 +34,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { join } from 'path'
 import assert from 'node:assert/strict'
-import he from 'he'
+import { decode } from 'he'
 import {
   parseSoloSagreHtml,
   parseSoloSagreTotalPages,
@@ -52,7 +52,7 @@ const BASELINE_PATH = join(CANONICAL_FIXTURES_DIR, 'baseline-cheerio.json')
 
 function normalizeValue(value: unknown): unknown {
   if (typeof value === 'string') {
-    return he.decode(value).replace(/\s+/g, ' ').trim()
+    return decode(value).replace(/\s+/g, ' ').trim()
   }
   if (Array.isArray(value)) {
     return value.map(normalizeValue)

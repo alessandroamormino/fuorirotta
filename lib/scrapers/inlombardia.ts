@@ -6,7 +6,7 @@
  * detail pages for JSON-LD structured data, and transforms to Event schema.
  */
 
-import he from 'he'
+import { decode } from 'he'
 import * as cheerio from 'cheerio'
 import type { Cheerio, CheerioAPI } from 'cheerio'
 import type { AnyNode } from 'domhandler'
@@ -339,7 +339,7 @@ export function parseInLombardiaCards(html: string): ParseOutcome {
 
     // Categoria: primo span dentro c-card__labels, in ordine di documento
     const categoryText = textOrNull(card.find('.c-card__labels span').first())
-    const category = categoryText ? he.decode(categoryText) : null
+    const category = categoryText ? decode(categoryText) : null
 
     // URL: primo anchor della card
     let url = card.find('a[href]').first().attr('href') ?? null
