@@ -101,9 +101,11 @@ const EventsMap = dynamic(() => import("@/components/EventsMap"), {
 interface HomeClientProps {
 	initialEvents: Event[];
 	initialTotal: number;
+	/** Regioni vive per il piede della pagina, decise dal server (stesso elenco della sitemap). */
+	regionLinks?: { name: string; href: string }[];
 }
 
-export default function HomeClient({ initialEvents, initialTotal }: HomeClientProps) {
+export default function HomeClient({ initialEvents, initialTotal, regionLinks }: HomeClientProps) {
 	const LIMIT = 12;
 	// T-12-12/WR-03: tetto al conteggio ripristinato da sessionStorage (vedi
 	// il blocco di ripristino sotto) — senza, un valore manomesso diventa un
@@ -1578,7 +1580,7 @@ export default function HomeClient({ initialEvents, initialTotal }: HomeClientPr
 								    HTML del server e primo render del client coincidono. Solo
 								    mobile: a lg qui finirebbe sopra la paginazione ancorata,
 								    quindi vive sotto <main>. */}
-								<Footer className="lg:hidden" />
+								<Footer className="lg:hidden" regionLinks={regionLinks} />
 							</div>
 						</div>
 						{/* D-6: paginazione numerata desktop, ANCORATA FUORI dallo
@@ -1833,7 +1835,7 @@ export default function HomeClient({ initialEvents, initialTotal }: HomeClientPr
 					</div>
 				</div>
 			</main>
-			<Footer className="hidden lg:block" />
+			<Footer className="hidden lg:block" regionLinks={regionLinks} />
 		</div>
 	);
 }
