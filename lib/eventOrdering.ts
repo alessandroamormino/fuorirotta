@@ -44,6 +44,17 @@ export function compareByWindowRelevance(windowStart: Date) {
 	};
 }
 
+/**
+ * Tetto delle schede sulle pagine /[regione] e /[regione]/[provincia].
+ * Googlebot legge solo i primi 2 MB di HTML: /lombardia con 1.175 schede
+ * pesava 6 MB, 60 schede ne pesano circa 300 KB (misurato su
+ * /lombardia/bergamo); 60 riempie la griglia a 2 e 3 colonne.
+ * ponytail: tetto fisso, gli eventi oltre il tetto si raggiungono dalle
+ * province e dalla ricerca; paginazione solo se un giorno servisse l'elenco
+ * completo su una pagina sola.
+ */
+export const TERRITORY_PAGE_EVENT_CAP = 60;
+
 // ---------------------------------------------------------------------------
 // Self-check: `npx tsx lib/eventOrdering.ts`. Guardia a tre condizioni
 // (lib/pagination.ts:58, lib/dateWindow.ts, lib/eventStatus.ts:100): un
