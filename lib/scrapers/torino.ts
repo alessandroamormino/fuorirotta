@@ -243,7 +243,11 @@ export function transformTorinoRecords(
 
     const rawCategory = $('.entry-category').first().text().trim() || null
 
-    const description = $('.description').first().text().replace(/\s+/g, ' ').trim().substring(0, 500)
+    // Le schede del Comune aprono la descrizione con l'URL nudo della scheda stessa
+    // (35/35 in locale il 2026-12-06): testo inutile in pagina e nella meta description.
+    const description = $('.description').first().text().replace(/\s+/g, ' ').trim()
+      .replace(/^https?:\/\/\S+\s*/, '')
+      .substring(0, 500)
 
     const imageUrl = $('.imgevent img').first().attr('src') || null
 

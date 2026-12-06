@@ -13,6 +13,8 @@ import { todayInRome, windowStartToday } from "@/lib/dateWindow";
 import { findSiblings, siblingKey } from "@/lib/saved/resolve";
 import { formatDayRange } from "@/lib/calendar/links";
 import { ogCardContent } from "@/lib/og/card";
+import { getLiveRegions, getLiveProvinces, getProvinceDirectory } from "@/lib/coverage/liveRegions";
+import { VALID_REGION_SLUGS } from "@/lib/scrapers/regionSlug";
 import { OG_VERSION } from "@/lib/og/brand";
 import EventDetailClient from "./EventDetailClient";
 
@@ -75,8 +77,11 @@ export async function generateMetadata(
 	// Senza descrizione l'anteprima dice quando e dove (UI-SPEC, Copywriting
 	// Contract), non una frase uguale per tutti. Il comune viene dalla riga
 	// composta (include del getEvent sopra); in sua assenza il luogo scrapato.
-	const description = composedEvent.description
-		? decodeHtmlEntities(composedEvent.description.replace(/<[^>]*>/g, "")).slice(0, 160)
+	const plainDescription = decodeHtmlEntities(
+		(composedEvent.description ?? "").replace(/<[^>]*>/g, "")
+	).trim();
+	const description = plainDescription
+		? plainDescription.slice(0, 160)
 		: [
 				formatDayRange(
 					eventDays(composedEvent.dateStart, composedEvent.dateEnd).startDay,
@@ -90,9 +95,21 @@ export async function generateMetadata(
 				.join(" \u00b7 ");
 	const canonical = `${BASE_URL}/eventi/${eventId}`;
 
+	// Titolo per la ricerca: chi cerca una sagra scrive quasi sempre anche il paese.
+	// Il comune si aggiunge solo se il titolo non lo contiene gia'; titolo social invariato.
+	const comuneInfo = (composedEvent as { comune?: { name: string; provinceCode: string } | null }).comune;
+	const searchTitle =
+		comuneInfo && !title.toLowerCase().includes(comuneInfo.name.toLowerCase())
+			? `${title} a ${comuneInfo.name} (${comuneInfo.provinceCode})`
+			: title;
+
 	return {
-		title,
+		title: searchTitle,
 		description,
+		// Senza descrizione la pagina e' titolo + data + comune: contenuto sottile
+		// per Google (~6.700 schede altoadige il 2026-12-06). follow resta vero.
+		// Stessa regola in app/sitemap.ts: mai in sitemap con noindex.
+		...(plainDescription ? {} : { robots: { index: false, follow: true } }),
 		alternates: { canonical },
 		openGraph: {
 			title,
@@ -177,6 +194,12 @@ export default async function EventDetailPage({
 					? eventDays(composedEvent.dateStart, composedEvent.dateEnd).endDay
 					: undefined,
 				url: `${BASE_URL}/eventi/${eventId}`,
+				// Campi consigliati da Google per i risultati arricchiti. Tutte le fonti
+				// sono eventi dal vivo in un luogo fisico; nessuna segnala annullamenti.
+				// ponytail: EventScheduled fisso; se una fonte esporra' "annullato",
+				// mapparlo qui su EventCancelled.
+				eventStatus: "https://schema.org/EventScheduled",
+				eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
 				...(composedEvent.imageUrl ? { image: composedEvent.imageUrl } : {}),
 				// Google vuole location.address per mostrare l'evento nei risultati
 				// arricchiti: quando la sorgente non da' un indirizzo, il comune
@@ -215,20 +238,63 @@ export default async function EventDetailPage({
 	// Serializza l'evento composto per il client component (Date → string, Decimal → number)
 	const serializedEvent = composedEvent ? serializeEvent(composedEvent) : null;
 
+	// Briciole Regione > Provincia: solo hub vivi (in sitemap), mai un link a una
+	// pagina che risponderebbe noindex. Il comune ISTAT decide la provincia e da
+	// essa la regione, cosi' i due link sono sempre coerenti fra loro; senza comune
+	// si ripiega sulla regione assegnata dall'adattatore.
+	// ponytail: due query aggregate per ogni scheda servita (le stesse che paga gia'
+	// ogni /[regione]); se in pg_stat_statements pesano, memo per processo con TTL
+	// come app/sitemap.ts. Niente cache in lib/coverage/liveRegions.ts (D-04 Fase 15).
+	const loadHubLinks = async (): Promise<{ name: string; href: string }[]> => {
+		const [liveRegions, liveProvinces, directory] = await Promise.all([
+			getLiveRegions(),
+			getLiveProvinces(),
+			getProvinceDirectory(),
+		]);
+		const province = comune ? directory.find((p) => p.provinceCode === comune.provinceCode) : undefined;
+		const regionSlug = province?.regionSlug ?? composedEvent?.region ?? null;
+		const regionName = regionSlug ? VALID_REGION_SLUGS.get(regionSlug) : undefined;
+		const links: { name: string; href: string }[] = [];
+		if (regionSlug && regionName && liveRegions.has(regionSlug)) {
+			links.push({ name: regionName, href: `/${regionSlug}` });
+		}
+		if (province && liveProvinces.has(province.provinceCode)) {
+			links.push({ name: province.provinceName, href: `/${province.regionSlug}/${province.provinceSlug}` });
+		}
+		return links;
+	};
+
 	// SAVE-06: le altre date della serie (solo altoadige, torino, roma). "Non ancora
 	// finita" lo decide qui il server, come eventOver: l'orologio del browser nel render
 	// darebbe un albero diverso (errore di idratazione di React). Un errore della query
 	// non deve portarsi via la pagina: senza il blocco l'evento resta leggibile.
-	const siblings = event
-		? (
-				await findSiblings([{ source: event.source, sourceId: event.sourceId }], windowStartToday())
-					.then((m) => m.get(siblingKey(event.source, event.sourceId)) ?? [])
-					.catch((err) => {
-						console.error("[eventi/[id]] altre date non disponibili:", err);
-						return [];
-					})
-			).filter((s) => !isEventOver(s.dateStart, s.dateEnd))
-		: [];
+	const [rawSiblings, hubLinks] = await Promise.all([
+		findSiblings([{ source: event.source, sourceId: event.sourceId }], windowStartToday())
+			.then((m) => m.get(siblingKey(event.source, event.sourceId)) ?? [])
+			.catch((err) => {
+				console.error("[eventi/[id]] altre date non disponibili:", err);
+				return [];
+			}),
+		loadHubLinks().catch((err) => {
+			console.error("[eventi/[id]] briciole regione/provincia non disponibili:", err);
+			return [];
+		}),
+	]);
+	const siblings = rawSiblings.filter((s) => !isEventOver(s.dateStart, s.dateEnd));
+
+	// Stesso percorso delle briciole visibili (Eventi > Regione > Provincia > evento),
+	// cosi' Google puo' mostrarlo al posto dell'URL nei risultati.
+	const breadcrumbLd = composedEvent
+		? {
+				"@context": "https://schema.org",
+				"@type": "BreadcrumbList",
+				itemListElement: [
+					{ name: "Eventi", item: `${BASE_URL}/` },
+					...hubLinks.map((l) => ({ name: l.name, item: `${BASE_URL}${l.href}` })),
+					{ name: decodeHtmlEntities(composedEvent.title), item: `${BASE_URL}/eventi/${eventId}` },
+				].map((entry, i) => ({ "@type": "ListItem", position: i + 1, ...entry })),
+			}
+		: null;
 
 	return (
 		<>
@@ -245,6 +311,14 @@ export default async function EventDetailPage({
 					}}
 				/>
 			)}
+			{breadcrumbLd && (
+				<script
+					type="application/ld+json"
+					dangerouslySetInnerHTML={{
+						__html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c"),
+					}}
+				/>
+			)}
 			<EventDetailClient
 				initialEvent={serializedEvent}
 				// WR-05: "concluso" lo decide il server, una volta: l'orologio del
@@ -253,6 +327,7 @@ export default async function EventDetailPage({
 				eventOver={composedEvent ? isEventOver(composedEvent.dateStart, composedEvent.dateEnd) : undefined}
 				canonicalUrl={isNaN(eventId) ? undefined : `${BASE_URL}/eventi/${eventId}`}
 				siblings={siblings}
+				hubLinks={hubLinks}
 				// D-02, D-08: il bottone "Ci sono stato" c'e' solo dal primo giorno (Roma); lo decide il server.
 				visitable={composedEvent ? visitDayFor(composedEvent.dateStart, composedEvent.dateEnd, todayInRome()) !== null : false}
 			/>

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getLiveRegions } from "@/lib/coverage/liveRegions";
+import Link from "next/link";
+import { getLiveRegions, getLiveProvinces, getProvinceDirectory, type ProvinceRef } from "@/lib/coverage/liveRegions";
 import { VALID_REGION_SLUGS } from "@/lib/scrapers/regionSlug";
 import { serializeEvent } from "@/lib/serializeEvent";
 import { Event } from "@/lib/types";
@@ -13,7 +14,8 @@ import Footer from "@/components/Footer";
 import FollowButton from "@/components/follow/FollowButton";
 import { regionChip } from "@/lib/follows/keys";
 import { availableEventsWhere, windowStartToday } from "@/lib/dateWindow";
-import { compareByWindowRelevance } from "@/lib/eventOrdering";
+import { compareByWindowRelevance, TERRITORY_PAGE_EVENT_CAP } from "@/lib/eventOrdering";
+import { summarizeTerritory, territoryIntro, territoryDescription, type TerritorySummary } from "@/lib/territorySummary";
 
 const BASE_URL = (
 	process.env.NEXT_PUBLIC_SITE_URL ||
@@ -23,7 +25,7 @@ const BASE_URL = (
 
 type RegionPageData =
 	| { displayName: string; isLive: false; events: Event[] }
-	| { displayName: string; isLive: true; events: Event[] };
+	| { displayName: string; isLive: true; events: Event[]; total: number; provinces: ProvinceRef[]; summary: TerritorySummary };
 
 // cache() deduplica fra generateMetadata e il componente pagina (stesso
 // pattern di app/eventi/[id]/page.tsx). T-15-03: il controllo dello slug
@@ -44,14 +46,43 @@ const getRegionData = cache(async (regione: string): Promise<RegionPageData | nu
 	// cominciata spariva da questa pagina mentre la mappa la mostrava.
 	// Stesso ordine della lista (lib/eventOrdering.ts): un evento in corso
 	// conta da oggi, cosi' in cima non finiscono le mostre aperte da mesi.
+	// Tetto TERRITORY_PAGE_EVENT_CAP (lib/eventOrdering.ts): Googlebot legge
+	// solo i primi 2 MB di HTML. Due passi, come lib/follows/feed.ts: prima
+	// {id, dateStart} di tutti, si ordina e si tagliano i primi N, poi righe
+	// intere solo per quelli.
 	const windowStart = windowStartToday();
+	const where = { region: regione, canonicalEventId: null, ...availableEventsWhere(windowStart) };
+	const [slim, liveProvinces, directory] = await Promise.all([
+		// Categoria e comune servono solo al riepilogo testuale (lib/territorySummary.ts).
+		prisma.event.findMany({
+			where,
+			select: { id: true, dateStart: true, canonicalCategory: true, comune: { select: { name: true } } },
+		}),
+		getLiveProvinces(),
+		getProvinceDirectory(),
+	]);
+	slim.sort(compareByWindowRelevance(windowStart));
 	const rows = await prisma.event.findMany({
-		where: { region: regione, canonicalEventId: null, ...availableEventsWhere(windowStart) },
+		where: { id: { in: slim.slice(0, TERRITORY_PAGE_EVENT_CAP).map((e) => e.id) } },
 		include: { comune: { select: { name: true, provinceCode: true } } },
 	});
+	// Ordine totale (chiave clampata, pareggio per id): riapplicarlo ridà l'ordine del primo passo.
 	rows.sort(compareByWindowRelevance(windowStart));
 
-	return { displayName, isLive: true, events: rows.map(serializeEvent) };
+	// Province vive di QUESTA regione (le stesse in sitemap): i link interni
+	// puntano solo a hub indicizzabili.
+	const provinces = directory
+		.filter((p) => p.regionSlug === regione && liveProvinces.has(p.provinceCode))
+		.sort((a, b) => a.provinceName.localeCompare(b.provinceName, "it"));
+
+	return {
+		displayName,
+		isLive: true,
+		events: rows.map(serializeEvent),
+		total: slim.length,
+		provinces,
+		summary: summarizeTerritory(slim),
+	};
 });
 
 export async function generateMetadata(
@@ -77,7 +108,7 @@ export async function generateMetadata(
 
 	return {
 		title: `Eventi in ${data.displayName}`,
-		description: `Sagre, feste e manifestazioni in ${data.displayName}, aggiornate ogni giorno.`,
+		description: territoryDescription(`in ${data.displayName}`, data.total, data.summary),
 		alternates: { canonical },
 	};
 }
@@ -144,16 +175,50 @@ export default async function RegionePage({
 					Eventi in {data.displayName}
 				</h1>
 				<p className="mt-1 text-muted-foreground">
-					{data.events.length} {data.events.length === 1 ? "evento in programma" : "eventi in programma"}
+					{data.total} {data.total === 1 ? "evento in programma" : "eventi in programma"}
+				</p>
+				<p className="mt-3 max-w-3xl text-foreground-secondary">
+					{territoryIntro(`in ${data.displayName}`, data.summary)}
 				</p>
 				<div className="mt-4">
 					<FollowButton kind="region" followKey={regione} chip={regionChip(data.displayName)} />
 				</div>
+				{data.provinces.length > 0 && (
+					<nav id="province" aria-label="Province" className="mt-6">
+						<h2 className="font-display text-lg font-semibold text-foreground">Province</h2>
+						<ul className="mt-2 flex flex-wrap gap-x-5">
+							{data.provinces.map((p) => (
+								<li key={p.provinceCode}>
+									<Link
+										href={`/${p.regionSlug}/${p.provinceSlug}`}
+										className="inline-flex min-h-11 items-center text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									>
+										{p.provinceName}
+									</Link>
+								</li>
+							))}
+						</ul>
+					</nav>
+				)}
 				<div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
 					{data.events.map((event) => (
 						<EventCard key={event.id} event={event} />
 					))}
 				</div>
+				{data.total > data.events.length && (
+					<p className="mt-6 text-sm text-muted-foreground">
+						Qui trovi i primi {data.events.length} eventi su {data.total}, dal più vicino nel tempo.
+						{data.provinces.length > 0 && (
+							<>
+								{" "}Per gli altri,{" "}
+								<a href="#province" className="underline hover:text-foreground">
+									scegli una provincia
+								</a>
+								.
+							</>
+						)}
+					</p>
+				)}
 			</main>
 			<Footer />
 		</>

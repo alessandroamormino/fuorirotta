@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import NextLink from "next/link";
 import dynamic from "next/dynamic";
@@ -66,6 +66,11 @@ interface EventDetailClientProps {
 	 * server, una volta, come eventOver: l'orologio del browser darebbe un albero diverso.
 	 */
 	visitable?: boolean;
+	/**
+	 * Regione e provincia dell'evento come link per le briciole, decise dal server:
+	 * contiene solo hub vivi (presenti in sitemap), quindi puo' essere vuoto.
+	 */
+	hubLinks?: { name: string; href: string }[];
 }
 
 /**
@@ -203,7 +208,7 @@ function visitedProps(event: Event) {
 	return { dateStart: snap.dateStart, dateEnd: snap.dateEnd, snap };
 }
 
-export default function EventDetailClient({ initialEvent, canonicalUrl, eventOver, siblings, visitable }: EventDetailClientProps) {
+export default function EventDetailClient({ initialEvent, canonicalUrl, eventOver, siblings, visitable, hubLinks }: EventDetailClientProps) {
 	const params = useParams();
 	const router = useRouter();
 	const [event, setEvent] = useState<Event | null>(initialEvent ?? null);
@@ -512,12 +517,19 @@ export default function EventDetailClient({ initialEvent, canonicalUrl, eventOve
 						<NextLink href="/" className="hover:text-foreground hover:underline">
 							Eventi
 						</NextLink>
-						{event.category && (
-							<>
+						{/* Regione e provincia: link agli hub vivi, decisi dal server
+						    (solo pagine in sitemap). L'HTML li contiene a ogni larghezza
+						    anche se la nav e' nascosta sotto lg: basta per Googlebot
+						    smartphone, nessun cambio visivo su mobile. La categoria resta
+						    la pillola sopra il titolo: qui la gerarchia e' di luoghi. */}
+						{hubLinks?.map((l) => (
+							<Fragment key={l.href}>
 								<span aria-hidden="true">›</span>
-								<span>{event.category}</span>
-							</>
-						)}
+								<NextLink href={l.href} className="hover:text-foreground hover:underline">
+									{l.name}
+								</NextLink>
+							</Fragment>
+						))}
 						{/* Terzo livello: comune dalla relazione Prisma (T-12-04), con
 						    ripiego su locationName. Se entrambi sono vuoti, niente terzo
 						    livello e niente separatore orfano. */}

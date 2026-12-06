@@ -5,6 +5,10 @@ import { composeEvent, groupMembersByCanonical } from "@/lib/dedup/compose";
 import type { Metadata } from "next";
 import HomeClient from "./HomeClient";
 import { availableEventsWhere, windowStartToday } from "@/lib/dateWindow";
+import { getLiveRegions } from "@/lib/coverage/liveRegions";
+import { VALID_REGION_SLUGS } from "@/lib/scrapers/regionSlug";
+
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || "https://fuori-rotta.it").replace(/\/$/, "");
 
 export const revalidate = 300; // Rivalidate ogni 5 minuti
 
@@ -34,7 +38,7 @@ export default async function Home() {
 	const available = { canonicalEventId: null, ...availableEventsWhere(windowStart) };
 	// include comune (T-12-04): solo name/provinceCode, mai la riga intera.
 	const include = { comune: { select: { name: true, provinceCode: true } } } as const;
-	const [fromToday, later, total] = await Promise.all([
+	const [fromToday, later, total, liveRegions] = await Promise.all([
 		prisma.event.findMany({
 			where: { ...available, dateStart: { lte: windowStart } },
 			orderBy: { id: "asc" },
@@ -48,7 +52,16 @@ export default async function Home() {
 			include,
 		}),
 		prisma.event.count({ where: available }),
+		getLiveRegions(),
 	]);
+	// Link alle regioni vive (le stesse in sitemap) per il piede della home: il
+	// filtro su VALID_REGION_SLUGS scarta slug non ISTAT (es. quello di prova del gate).
+	const regionLinks = [...liveRegions]
+		.flatMap((slug) => {
+			const name = VALID_REGION_SLUGS.get(slug);
+			return name ? [{ name, href: `/${slug}` }] : [];
+		})
+		.sort((a, b) => a.name.localeCompare(b.name, "it"));
 	const rawEvents = [...fromToday, ...later].slice(0, 12);
 
 	// DEDUP-04: compone i campi delle 12 schede in evidenza con lo stesso
@@ -75,10 +88,21 @@ export default async function Home() {
 
 	// H1 solo per motori di ricerca e lettori di schermo: la home e' un guscio
 	// da applicazione a tutto schermo (12-11), un titolo visibile lo romperebbe.
+	// Nome del sito nei risultati Google (WebSite) e scheda dell'editore
+	// (Organization). Testo statico: nessun campo scrapato, niente escaping.
+	const siteLd = {
+		"@context": "https://schema.org",
+		"@graph": [
+			{ "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: "Fuorirotta", url: `${SITE_URL}/`, inLanguage: "it-IT", publisher: { "@id": `${SITE_URL}/#organization` } },
+			{ "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: "Fuorirotta", url: `${SITE_URL}/`, logo: `${SITE_URL}/images/logo.svg` },
+		],
+	};
+
 	return (
 		<>
+			<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteLd) }} />
 			<h1 className="sr-only">Eventi, sagre e feste vicino a te</h1>
-			<HomeClient initialEvents={initialEvents} initialTotal={total} />
+			<HomeClient initialEvents={initialEvents} initialTotal={total} regionLinks={regionLinks} />
 		</>
 	);
 }

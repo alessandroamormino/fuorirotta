@@ -39,7 +39,6 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
 	const events = await prisma.event.findMany({
 		select: {
 			id: true,
-			updatedAt: true,
 			dateStart: true,
 		},
 		where: {
@@ -47,6 +46,15 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
 				gte: from,
 			},
 			canonicalEventId: null,
+			// Stessa regola della pagina (app/eventi/[id]/page.tsx): senza
+			// descrizione e' noindex, e un URL in sitemap con noindex e' un segnale
+			// contraddittorio. description resta fuori dal select (egress invariato).
+			// ponytail: guarda la descrizione della riga canonica, non quella composta
+			// con i membri: una canonica senza descrizione propria ma con un membro che
+			// ce l'ha resta indicizzabile ma fuori sitemap (errore innocuo). Una
+			// descrizione fatta solo di tag resta in sitemap con la pagina noindex
+			// (non osservato): se servisse, normalizzare a null negli adattatori.
+			NOT: [{ description: null }, { description: "" }],
 		},
 		orderBy: {
 			dateStart: "asc",
@@ -84,10 +92,14 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
 				a.provinceSlug.localeCompare(b.provinceSlug)
 		);
 
+	// Niente lastModified: updatedAt cambia a ogni passaggio dello scraper anche
+	// senza modifiche (6.218 URL su 8.543 "modificati oggi" il 2026-12-06), e un
+	// lastmod sempre nuovo insegna a Google a ignorarlo. Meglio nessun segnale.
+	// ponytail: per riaverlo serve una data di modifica vera del contenuto
+	// (confronto dei campi in saveEvents), non updatedAt.
 	return [
 		{
 			url: `${baseUrl}/`,
-			lastModified: new Date(),
 			changeFrequency: "daily",
 			priority: 1,
 		},
@@ -95,31 +107,26 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
 		// l'accesso spento.
 		{
 			url: `${baseUrl}/privacy`,
-			lastModified: new Date(),
 			changeFrequency: "monthly",
 			priority: 0.2,
 		},
 		{
 			url: `${baseUrl}/cookie`,
-			lastModified: new Date(),
 			changeFrequency: "monthly",
 			priority: 0.2,
 		},
 		...events.map((event) => ({
 			url: `${baseUrl}/eventi/${event.id}`,
-			lastModified: event.updatedAt,
 			changeFrequency: "daily" as const,
 			priority: 0.7,
 		})),
 		...liveRegionSlugs.map((slug) => ({
 			url: `${baseUrl}/${slug}`,
-			lastModified: new Date(),
 			changeFrequency: "daily" as const,
 			priority: 0.6,
 		})),
 		...liveProvinceEntries.map((province) => ({
 			url: `${baseUrl}/${province.regionSlug}/${province.provinceSlug}`,
-			lastModified: new Date(),
 			changeFrequency: "daily" as const,
 			priority: 0.5,
 		})),

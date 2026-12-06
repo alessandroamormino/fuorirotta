@@ -1,5 +1,5 @@
 {
-  "_fixtureNote": "Fase 19, sonda D-01/D-04: primi 150 item REALI (piu' 2 casi limite aggiunti in coda) della risposta di GET https://tourism.api.opendatahub.com/v1/Event?active=true&begindate=2026-09-19&pagesize=300&pagenumber=1, catturata il 2026-09-19. TotalResults reale dell'endpoint in quel momento: 3006 (11 pagine da 300). Campi non essenziali all'adattatore (traduzioni EN/DE estese, EventCalculatedDay, VenueIds, ecc.) sono stati rimossi per contenere le dimensioni del file; i valori rimasti sono verbatim dal payload, nessun dato sintetico.",
+  "_fixtureNote": "Fase 19, sonda D-01/D-04: primi 150 item REALI (piu' 2 casi limite aggiunti in coda) della risposta di GET https://tourism.api.opendatahub.com/v1/Event?active=true&begindate=2026-09-19&pagesize=300&pagenumber=1, catturata il 2026-09-19. TotalResults reale dell'endpoint in quel momento: 3006 (11 pagine da 300). Campi non essenziali all'adattatore (traduzioni EN/DE estese, EventCalculatedDay, VenueIds, ecc.) sono stati rimossi per contenere le dimensioni del file; i valori rimasti sono verbatim dal payload, nessun dato sintetico. Integrazione del 2026-12-06 (quick 261206-gvi): aggiunti in coda 4 item REALI catturati con GET /v1/Event/{Id} (noi 8a0dfe9b-c1fd-48fc-bd97-cc0a69037e83, trevilab 11122026-1730-11122026-1900-LAB3-IT-AUDIOVISIONI-P, momentus urn:event:momentus:event-6649-A, lts 051EA9991C62400F88EF7427A32DBD74 del 2024) con i campi Detail.<lingua>.BaseText, ContactInfos.it.Address e ImageGallery (solo ImageUrl e License) piu' Address su BCE00279FA6643ED8234BBC66585993A. Misura dal vivo dello stesso giorno su /v1/Event?active=true&begindate=2026-12-06 (2.537 item): le schede LTS (2.406, 95%) arrivano TUTTE con _Meta.Reduced=true, senza BaseText ne' ImageGallery per i client anonimi; BaseText su 50 item (noi 37, trevilab 12, momentus 1), Address su 1.895 (circa 75%), immagini CC0 0 nella finestra (le 37 gallerie noi hanno License null).",
   "TotalResults": 3006,
   "items": [
     {
@@ -298,7 +298,8 @@
       },
       "ContactInfos": {
         "it": {
-          "City": "Bressanone"
+          "City": "Bressanone",
+          "Address": "Piazza Palazzo Vescovile 2"
         }
       },
       "Topics": null,
@@ -27106,6 +27107,276 @@
         "License": "CC0",
         "ClosedData": false,
         "LicenseHolder": "unknown"
+      }
+    },
+    {
+      "Id": "8a0dfe9b-c1fd-48fc-bd97-cc0a69037e83",
+      "Source": "noi",
+      "Active": true,
+      "Detail": {
+        "it": {
+          "Title": "AI breakfast",
+          "BaseText": "<p>Sei una sviluppatrice, un ricercatore, usi l’AI per i tuoi progetti o semplicemente ti piacerebbe approfondire l’argomento? L’AI BREAKFAST è l’occasione perfetta per parlarne davanti a un caffè – dalle tendenze e dagli sviluppi attuali alle testimonianze della ricerca, delle aziende e della pubblica amministrazione, fino ai dialoghi aperti sulle opportunità, sui limiti e su ciò che ognuno di noi ha tratto dalla propria esperienza.&nbsp;</p><p></p><p>Non serve registrarsi, ci vediamo direttamente al tavolo 42 all’interno della Noisteria!</p>"
+        },
+        "de": {
+          "Title": "AI breakfast",
+          "BaseText": "<p>Egal, ob du KI entwickelst, erforschst, in Projekten nutzt oder einfach besser verstehen möchtest: Das AI BREAKFAST bietet Platz für Austausch rund um Künstliche Intelligenz – von aktuellen Trends und Entwicklungen über konkrete Erfahrungen aus Forschung, Unternehmen und öffentlicher Verwaltung bis hin zu offenen Diskussionen über Chancen, Grenzen und persönliche Learnings.&nbsp;</p><p></p><p>Keine Anmeldung nötig – wir sehen uns an Tisch 42!</p>"
+        }
+      },
+      "GpsInfo": [],
+      "LocationInfo": {
+        "MunicipalityInfo": null
+      },
+      "ContactInfos": {
+        "it": {
+          "City": null,
+          "Address": null
+        }
+      },
+      "Topics": null,
+      "TopicRIDs": null,
+      "ClassificationRID": "",
+      "ODHTags": [],
+      "SmgTags": null,
+      "DateBegin": "2027-02-18T08:30:00",
+      "DateEnd": "2027-02-18T09:30:00",
+      "EventDate": [
+        {
+          "From": "2027-02-18T00:00:00",
+          "To": "2027-02-18T00:00:00",
+          "Begin": "08:30:00",
+          "End": "09:30:00",
+          "Active": true,
+          "Cancelled": null,
+          "IsCancelled": null
+        }
+      ],
+      "ImageGallery": [
+        {
+          "ImageUrl": "https://cdn.opendatahub.com/api/Image/GetImage?imageurl=4bb8616c-de8e-4a9d-a328-af57a3d7e730.jpg",
+          "License": null
+        }
+      ],
+      "LicenseInfo": {
+        "Author": null,
+        "License": "CC0",
+        "ClosedData": false,
+        "LicenseHolder": null
+      }
+    },
+    {
+      "Id": "11122026-1730-11122026-1900-LAB3-IT-AUDIOVISIONI-P",
+      "Source": "trevilab",
+      "Active": true,
+      "Detail": {
+        "it": {
+          "Title": "AUDIOVISIONI - Proiezione del film \"La Mafia uccide d'estate\"",
+          "BaseText": "Il ciclo di rassegne Audiovisioni al Centro Trevi-TreviLab propone la proiezione del film \"La Mafia uccide d'estate\" di Pif (2014)"
+        },
+        "de": {
+          "Title": "AUDIOVISIONI - Proiezione del film \"La Mafia uccide d'estate\"",
+          "BaseText": "Il ciclo di rassegne Audiovisioni al Centro Trevi-TreviLab propone la proiezione del film \"La Mafia uccide d'estate\" di Pif (2014)"
+        }
+      },
+      "GpsInfo": [
+        {
+          "Latitude": 46.49581,
+          "Longitude": 11.352324
+        }
+      ],
+      "LocationInfo": {
+        "MunicipalityInfo": {
+          "Name": {
+            "it": "Bolzano",
+            "de": "Bozen"
+          }
+        }
+      },
+      "ContactInfos": {
+        "it": {
+          "City": "Bolzano",
+          "Address": "Via dei Cappuccini, 28, 39100 Bolzano BZ"
+        }
+      },
+      "Topics": [
+        {
+          "Self": "https://tourism.api.opendatahub.com/v1/EventTopics/6884FE362C88434B9F49725E3328112B",
+          "TopicRID": "6884FE362C88434B9F49725E3328112B",
+          "TopicInfo": "Theater/Vorführungen"
+        }
+      ],
+      "TopicRIDs": [
+        "6884FE362C88434B9F49725E3328112B"
+      ],
+      "ClassificationRID": "",
+      "ODHTags": [],
+      "SmgTags": null,
+      "DateBegin": "2026-12-11T17:30:00",
+      "DateEnd": "2026-12-11T19:00:00",
+      "EventDate": [
+        {
+          "From": "2026-12-11T00:00:00",
+          "To": "2026-12-11T00:00:00",
+          "Begin": "17:30:00",
+          "End": "19:00:00",
+          "Active": true,
+          "Cancelled": null,
+          "IsCancelled": null
+        }
+      ],
+      "ImageGallery": [],
+      "LicenseInfo": {
+        "Author": "",
+        "License": "CC0",
+        "ClosedData": false,
+        "LicenseHolder": "unknown"
+      }
+    },
+    {
+      "Id": "urn:event:momentus:event-6649-A",
+      "Source": "momentus",
+      "Active": true,
+      "Detail": {
+        "it": {
+          "Title": "Percezione delle tendenze alla radicalizzazione e all’estremismo tra i giovani in Alto Adige",
+          "BaseText": "Ibrido con traduzione\n\nSpazio catering da definire in base al numero dei partecipanti - se condiviso con altro evento in WS o in Foyer"
+        },
+        "de": {
+          "Title": null
+        }
+      },
+      "GpsInfo": [],
+      "LocationInfo": {
+        "MunicipalityInfo": null
+      },
+      "ContactInfos": {
+        "it": {
+          "City": null,
+          "Address": null
+        }
+      },
+      "Topics": null,
+      "TopicRIDs": null,
+      "ClassificationRID": "",
+      "ODHTags": [],
+      "SmgTags": null,
+      "DateBegin": "2027-02-25T08:00:00",
+      "DateEnd": "2027-02-25T17:00:00",
+      "EventDate": [
+        {
+          "From": "2027-02-25T00:00:00",
+          "To": "2027-02-25T00:00:00",
+          "Begin": "08:00:00",
+          "End": "17:00:00",
+          "Active": false,
+          "Cancelled": null,
+          "IsCancelled": null
+        },
+        {
+          "From": "2027-02-25T00:00:00",
+          "To": "2027-02-25T00:00:00",
+          "Begin": "08:00:00",
+          "End": "17:00:00",
+          "Active": true,
+          "Cancelled": null,
+          "IsCancelled": null
+        },
+        {
+          "From": "2027-02-25T00:00:00",
+          "To": "2027-02-25T00:00:00",
+          "Begin": "08:00:00",
+          "End": "17:00:00",
+          "Active": false,
+          "Cancelled": null,
+          "IsCancelled": null
+        },
+        {
+          "From": "2027-02-25T00:00:00",
+          "To": "2027-02-25T00:00:00",
+          "Begin": "08:00:00",
+          "End": "18:00:00",
+          "Active": false,
+          "Cancelled": null,
+          "IsCancelled": null
+        }
+      ],
+      "ImageGallery": [],
+      "LicenseInfo": {
+        "Author": "",
+        "License": "CC0",
+        "ClosedData": false,
+        "LicenseHolder": "unknown"
+      }
+    },
+    {
+      "Id": "051EA9991C62400F88EF7427A32DBD74",
+      "Source": "lts",
+      "Active": true,
+      "Detail": {
+        "it": {
+          "Title": "150 anni lapide commemorativa al maso Vogelweider"
+        },
+        "de": {
+          "Title": "150 Jahre Gedenktafel am Vogelweiderhof"
+        }
+      },
+      "GpsInfo": [
+        {
+          "Latitude": 46.6091,
+          "Longitude": 11.564
+        }
+      ],
+      "LocationInfo": {
+        "MunicipalityInfo": {
+          "Name": {
+            "it": "Laion",
+            "de": "Lajen"
+          }
+        }
+      },
+      "ContactInfos": {
+        "it": {
+          "City": "Laion",
+          "Address": "Piazza Centrale 3B"
+        }
+      },
+      "Topics": null,
+      "TopicRIDs": null,
+      "ClassificationRID": "",
+      "ODHTags": [],
+      "SmgTags": null,
+      "DateBegin": "2024-10-03T00:00:00",
+      "DateEnd": "2024-10-03T00:00:00",
+      "EventDate": [
+        {
+          "From": "2024-10-03T00:00:00",
+          "To": "2024-10-03T00:00:00",
+          "Begin": "10:15:00",
+          "End": "15:00:00",
+          "Active": null,
+          "Cancelled": "0",
+          "IsCancelled": null
+        }
+      ],
+      "ImageGallery": [
+        {
+          "ImageUrl": "https://doc.lts.it/DocSite/ImageRender.aspx?ID=bb5faab3091b4159afea5b0757dc43e8",
+          "License": "CC0"
+        },
+        {
+          "ImageUrl": "https://doc.lts.it/DocSite/ImageRender.aspx?ID=a186d1480b7e4098bbc8eb575ab60fd4",
+          "License": "CC0"
+        },
+        {
+          "ImageUrl": "https://doc.lts.it/DocSite/ImageRender.aspx?ID=e925510a34954297a349996e3bc73cf8",
+          "License": "CC0"
+        }
+      ],
+      "LicenseInfo": {
+        "Author": "",
+        "License": "CC0",
+        "ClosedData": false,
+        "LicenseHolder": "https://www.lts.it"
       }
     }
   ]

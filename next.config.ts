@@ -34,8 +34,29 @@ const nextConfig: NextConfig = {
   // nessuna cache condivisa puo' tenere la pagina. Il codice e' nell'indirizzo, quindi
   // niente Referer verso altri siti e niente indicizzazione. /l/ NON va in robots.ts:
   // un Disallow nasconderebbe il noindex ai crawler.
+  // SEO: www.fuori-rotta.it rispondeva 200 come copia del sito (il canonical
+  // limitava il danno). 301 sull'host apex, percorso conservato.
+  // ponytail: dipende da nginx che inoltra l'Host originale; se il redirect non
+  // scatta in produzione, va spostato in un server block nginx per www.
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'www.fuori-rotta.it' }],
+        destination: 'https://fuori-rotta.it/:path*',
+        permanent: true,
+      },
+    ]
+  },
+
   async headers() {
     return [
+      {
+        // HSTS senza includeSubDomains ne' preload: copre solo questo host, un
+        // sottodominio senza certificato non resta chiuso fuori per un anno.
+        source: '/:path*',
+        headers: [{ key: 'Strict-Transport-Security', value: 'max-age=31536000' }],
+      },
       {
         source: '/l/:path*',
         headers: [

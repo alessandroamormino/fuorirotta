@@ -23,6 +23,8 @@
 #   F9  senza immagine ne' descrizione, 'Sagre e feste', comune Vigolzone, 2099-06-05
 #   F10 con immagine della fonte (https://example.invalid/foto.jpg)
 #   F11 senza immagine, titolo con emoji, cirillico e 150 caratteri
+#   F12 con descrizione HTML, 2099-06-08 (index e in sitemap)
+#   F13 descrizione stringa vuota (come la scrive puglia), 2099-06-09 (noindex, fuori sitemap)
 #
 # Le date "future" stanno nel 2099, non l'anno prossimo: una fixture a data
 # vicina fa scadere il gate da sola (isEventOver nasconde il bottone del
@@ -143,10 +145,16 @@ F10="$(psql_dev "INSERT INTO events (source, source_id, title, date_start, date_
 F11="$(psql_dev "INSERT INTO events (source, source_id, title, date_start, date_end, location_name, canonical_category)
                  VALUES ('${test_source}', 'f11', E'Sagra \\U0001F355 \\u041f\\u0440\\u0438\\u0432\\u0435\\u0442 del tortello ' || repeat('lunghissimo ', 11), '2099-06-07 00:00:00', '2099-06-07 23:59:59.999', 'Piazza di prova', 'Sagre e feste')
                  RETURNING id" | head -n 1)"
-for id in "${F1}" "${F2}" "${F3}" "${F4}" "${F5}" "${F6}" "${F7}" "${F8}" "${F9}" "${F10}" "${F11}"; do
+F12="$(psql_dev "INSERT INTO events (source, source_id, title, date_start, date_end, location_name, canonical_category, description)
+                 VALUES ('${test_source}', 'f12', 'Prova con descrizione', '2099-06-08 00:00:00', '2099-06-08 23:59:59.999', 'Piazza di prova', 'Sagre e feste', '<p>Descrizione di prova della sagra</p>')
+                 RETURNING id" | head -n 1)"
+F13="$(psql_dev "INSERT INTO events (source, source_id, title, date_start, date_end, location_name, canonical_category, description)
+                 VALUES ('${test_source}', 'f13', 'Prova descrizione vuota', '2099-06-09 00:00:00', '2099-06-09 23:59:59.999', 'Piazza di prova', 'Sagre e feste', '')
+                 RETURNING id" | head -n 1)"
+for id in "${F1}" "${F2}" "${F3}" "${F4}" "${F5}" "${F6}" "${F7}" "${F8}" "${F9}" "${F10}" "${F11}" "${F12}" "${F13}"; do
   [[ "${id}" =~ ^[0-9]+$ ]] || fail "fixture non inserita (id ottenuto: '${id}')"
 done
-echo "ok  fixture inserite (F1=${F1} F2=${F2} F3=${F3} F4=${F4} F5=${F5} F6=${F6} F7=${F7} F8=${F8} F9=${F9} F10=${F10} F11=${F11})"
+echo "ok  fixture inserite (F1=${F1} F2=${F2} F3=${F3} F4=${F4} F5=${F5} F6=${F6} F7=${F7} F8=${F8} F9=${F9} F10=${F10} F11=${F11} F12=${F12} F13=${F13})"
 
 # --- Dev server effimero, Postgres locale reale -----------------------------
 bash scripts/dev-db.sh npx next dev -p "${port}" >"${tmp_dir}/dev-server.log" 2>&1 &
@@ -364,6 +372,31 @@ desc="$(og_meta "${tmp_dir}/page-${F9}.html" og:description)"
 [[ "${desc}" == *"ven 5 giu"* ]] || fail "S23: og:description di F9 atteso con 'ven 5 giu', ottenuto '${desc}'"
 [[ "${desc}" != *"Scopri questo evento"* ]] || fail "S23: og:description di F9 e' ancora la frase generica"
 echo "ok  S23: og:description di F9: '${desc}'"
+
+# --- S24: senza descrizione la pagina e' noindex, follow; con descrizione resta index ---
+# Contenuto sottile per Google (~6.700 schede altoadige il 2026-12-06): stessa regola della sitemap (S25).
+fetch_page "${F12}"
+fetch_page "${F13}"
+noindex_re='<meta name="robots" content="[^"]*noindex'
+grep -qiE "${noindex_re}" "${tmp_dir}/page-${F9}.html" || fail "S24: F9 (description NULL) non ha meta robots noindex"
+grep -qiE "${noindex_re}" "${tmp_dir}/page-${F13}.html" || fail "S24: F13 (description stringa vuota) non ha meta robots noindex"
+if grep -qiE "${noindex_re}" "${tmp_dir}/page-${F12}.html"; then
+  fail "S24: F12 (con descrizione) ha meta robots noindex"
+fi
+grep -qF '<meta name="robots" content="index' "${tmp_dir}/page-${F12}.html" || fail "S24: F12 (con descrizione) non ha meta robots index"
+echo "ok  S24: F9 e F13 (senza descrizione) noindex, F12 (con descrizione) index"
+
+# --- S25: la sitemap tiene gli eventi con descrizione e toglie gli altri --------
+code="$(curl -s -o "${tmp_dir}/sitemap.xml" -w '%{http_code}' --max-time 60 "http://127.0.0.1:${port}/sitemap.xml")"
+[[ "${code}" == "200" ]] || fail "S25: GET /sitemap.xml: atteso 200, ottenuto ${code}"
+grep -qF "/eventi/${F12}</loc>" "${tmp_dir}/sitemap.xml" || fail "S25: F12 (con descrizione) manca dalla sitemap (ricorda il take: 45000 per dateStart crescente: con dati locali enormi un evento del 2099 puo' restare fuori)"
+if grep -qF "/eventi/${F9}</loc>" "${tmp_dir}/sitemap.xml"; then
+  fail "S25: F9 (description NULL) e' in sitemap"
+fi
+if grep -qF "/eventi/${F13}</loc>" "${tmp_dir}/sitemap.xml"; then
+  fail "S25: F13 (description stringa vuota) e' in sitemap"
+fi
+echo "ok  S25: sitemap con F12, senza F9 e F13"
 
 # Per guardarla a occhio: OG_SAMPLE_OUT=/percorso/card.png npm run check:event-pages
 if [[ -n "${OG_SAMPLE_OUT:-}" ]]; then

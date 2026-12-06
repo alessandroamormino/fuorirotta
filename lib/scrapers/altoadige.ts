@@ -15,6 +15,9 @@
  * stessa ragione: una pagina da 15 MB su rete lenta puo' non bastare nei
  * 30s di default. Se il costo di banda diventasse un problema, la leva e'
  * il parametro `enddate` (non verificato in questa fase, non usato qui).
+ *
+ * description/address/imageUrl (quick 261206-gvi): la copertura reale per i
+ * client anonimi e' misurata il 2026-12-06 nella _fixtureNote della fixture.
  */
 
 import type { ScrapeParams, AdapterResult, ScrapedEvent } from './types'
@@ -48,12 +51,22 @@ export interface OdhGpsInfo {
   Longitude?: number | null
 }
 
+export interface OdhImage {
+  ImageUrl?: string | null
+  License?: string | null
+}
+
 export interface OdhEventItem {
   Id?: string | null
+  Source?: string | null
   Detail?: {
-    it?: { Title?: string | null } | null
-    de?: { Title?: string | null } | null
+    it?: { Title?: string | null; BaseText?: string | null } | null
+    de?: { Title?: string | null; BaseText?: string | null } | null
   } | null
+  ContactInfos?: {
+    it?: { Address?: string | null } | null
+  } | null
+  ImageGallery?: OdhImage[] | null
   GpsInfo?: OdhGpsInfo[] | null
   LocationInfo?: {
     MunicipalityInfo?: { Name?: { it?: string | null } | null } | null
@@ -223,6 +236,30 @@ export function transformAltoAdigeItems(items: OdhEventItem[], params: ScrapePar
     // Prato allo Stelvio).
     const locationName = item.LocationInfo?.MunicipalityInfo?.Name?.it ?? null
 
+    // Descrizione: HTML grezzo di Detail.it.BaseText, come in-lombardia (lo
+    // tolgono htmlToPlainText nel rendering e la regex dei metadati). Niente
+    // ripiego sul tedesco (sito italiano). Mai per Source momentus: le sue
+    // BaseText sono note interne di sala (misurato 2026-12-06 sulle 4 del
+    // catalogo, es. "solo sala, non hanno catering").
+    // ponytail: per i client anonimi le schede LTS (95%) arrivano ridotte
+    // (_Meta.Reduced) senza BaseText ne' immagini; i dati completi LTS
+    // richiedono credenziali e licenza, fuori scope. Misure nella _fixtureNote.
+    const baseText = item.Source === 'momentus' ? '' : (item.Detail?.it?.BaseText ?? '').trim()
+    const description = baseText || null
+
+    // Indirizzo: ContactInfos.it.Address, troncato a 500 (VarChar(500) di
+    // schema.prisma: una stringa piu' lunga farebbe fallire l'upsert e
+    // perdere la riga). Mai ContactInfos.it.City (Pattern 2: e' la frazione).
+    const address = (item.ContactInfos?.it?.Address ?? '').trim().slice(0, 500) || null
+
+    // Immagine: solo la prima voce con License esattamente CC0 (nessun obbligo
+    // di attribuzione, e il sito non mostra crediti: License null o CC-BY non
+    // si mostrano), https e al massimo 1000 caratteri (VarChar(1000)).
+    const imageUrl =
+      (item.ImageGallery ?? [])
+        .find((img) => img?.License === 'CC0' && img.ImageUrl?.startsWith('https://') && img.ImageUrl.length <= 1000)
+        ?.ImageUrl ?? null
+
     const sourceUrl = `https://tourism.api.opendatahub.com/v1/Event/${encodeURIComponent(item.Id)}`
 
     const category = deriveAltoAdigeCategory(item)
@@ -245,17 +282,17 @@ export function transformAltoAdigeItems(items: OdhEventItem[], params: ScrapePar
         // sourceId]), nessuna migrazione Prisma).
         sourceId: `${item.Id}#${eventDate.From}`,
         title,
-        description: null, // fixture trimmata senza Detail.<lingua>.BaseText — T-19-01, via d'uscita: quando una fixture aggiornata lo porti e un gate lo copra
+        description,
         dateStart: from,
         dateEnd: Number.isNaN(to.getTime()) ? from : to,
         locationName,
-        address: null, // ContactInfos.<lingua>.Address non presente nella fixture trimmata — stesso limite noto di description
+        address,
         latitude,
         longitude,
         category,
         sourceUrl,
-        imageUrl: null, // non presente nella fixture trimmata
-        phone: null // ContactInfos.<lingua>.Phonenumber non presente nella fixture trimmata
+        imageUrl,
+        phone: null // ContactInfos.<lingua>.Phonenumber: fuori scope
         // istatCode: MAI valorizzato — Open Data Hub non fornisce codici
         // ISTAT, l'aggancio per nome avviene nel backfill territoriale
         // notturno esistente (lib/territorial/backfill.ts), non qui.
@@ -494,6 +531,92 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
   assert(
     resolvedCategory(noRuleMatch) === 'Altro',
     `un titolo non riconosciuto deve risolvere in 'Altro' via canonicalizeCategory, ottenuto '${resolvedCategory(noRuleMatch)}'`
+  )
+
+  // --- description / address / imageUrl (quick 261206-gvi) ---
+  // Finestra in chiaro per ogni item: gli item aggiunti il 2026-12-06 hanno date
+  // fuori da wideWindow (il 051EA... e' del 2024, apposta).
+  const findItem = (id: string): OdhEventItem => {
+    const found = fixtureItems.find((it) => it.Id === id)
+    if (!found) throw new Error(`fixture priva dell'item ${id}`)
+    return found
+  }
+
+  // noi: BaseText HTML -> description; immagine senza licenza -> imageUrl null.
+  const noiItem = findItem('8a0dfe9b-c1fd-48fc-bd97-cc0a69037e83')
+  assert(
+    (noiItem.ImageGallery ?? []).length > 0 && noiItem.ImageGallery?.[0]?.License == null,
+    'precondizione: 8a0dfe9b... deve avere una ImageGallery con License nulla nella prima voce'
+  )
+  const noiRows = transformAltoAdigeItems([noiItem], wideWindow)
+  assert(noiRows.length >= 1, '8a0dfe9b... deve produrre almeno una riga')
+  if (noiRows.length >= 1) {
+    const expected = (noiItem.Detail?.it?.BaseText ?? '').trim()
+    assert(
+      expected !== '' && noiRows[0].description === expected && expected.includes('<p'),
+      `8a0dfe9b...: description attesa uguale a Detail.it.BaseText (HTML grezzo), ottenuta '${String(noiRows[0].description).slice(0, 60)}'`
+    )
+    assert(noiRows[0].imageUrl === null, `8a0dfe9b...: immagine senza licenza -> imageUrl null, ottenuto '${noiRows[0].imageUrl}'`)
+    assert(noiRows[0].address === null, `8a0dfe9b...: senza Address -> address null, ottenuto '${noiRows[0].address}'`)
+  }
+
+  // trevilab: indirizzo e descrizione.
+  const trevilabRows = transformAltoAdigeItems([findItem('11122026-1730-11122026-1900-LAB3-IT-AUDIOVISIONI-P')], wideWindow)
+  assert(trevilabRows.length >= 1, 'trevilab LAB3-IT-AUDIOVISIONI-P deve produrre almeno una riga')
+  if (trevilabRows.length >= 1) {
+    assert(
+      trevilabRows[0].address === 'Via dei Cappuccini, 28, 39100 Bolzano BZ',
+      `trevilab: address atteso 'Via dei Cappuccini, 28, 39100 Bolzano BZ', ottenuto '${trevilabRows[0].address}'`
+    )
+    assert(
+      (trevilabRows[0].description ?? '').startsWith('Il ciclo di rassegne Audiovisioni'),
+      `trevilab: description attesa 'Il ciclo di rassegne Audiovisioni...', ottenuta '${String(trevilabRows[0].description).slice(0, 60)}'`
+    )
+  }
+
+  // momentus: BaseText = nota interna di sala, mai pubblicata.
+  const momentusNote = findItem('urn:event:momentus:event-6649-A')
+  assert((momentusNote.Detail?.it?.BaseText ?? '').trim() !== '', 'precondizione: momentus 6649 deve avere un BaseText non vuoto')
+  const momentusNoteRows = transformAltoAdigeItems([momentusNote], wideWindow)
+  assert(momentusNoteRows.length >= 1, 'momentus 6649 deve produrre almeno una riga')
+  assert(
+    momentusNoteRows.every((r) => r.description === null),
+    'momentus: description deve essere null su tutte le righe (note interne di sala)'
+  )
+
+  // lts ridotto (solo indirizzo): il museo di Bressanone.
+  assert(
+    museoRows.length > 0 &&
+      museoRows.every((r) => r.address === 'Piazza Palazzo Vescovile 2' && r.description === null && r.imageUrl === null),
+    "BCE00279FA6643ED8234BBC66585993A: address 'Piazza Palazzo Vescovile 2', description e imageUrl null su tutte le righe"
+  )
+
+  // lts con immagini CC0: l'evento del 2024-10-03, finestra esplicita.
+  const ltsImageItem = findItem('051EA9991C62400F88EF7427A32DBD74')
+  const ltsImageRows = transformAltoAdigeItems([ltsImageItem], { dateFrom: '2024-10-01', dateTo: '2024-10-31' })
+  assert(ltsImageRows.length === 1, `051EA...: attesa esattamente una riga nel 2024-10, ottenute ${ltsImageRows.length}`)
+  if (ltsImageRows.length === 1) {
+    assert(
+      ltsImageRows[0].imageUrl === 'https://doc.lts.it/DocSite/ImageRender.aspx?ID=bb5faab3091b4159afea5b0757dc43e8',
+      `051EA...: imageUrl atteso la prima voce CC0, ottenuto '${ltsImageRows[0].imageUrl}'`
+    )
+    assert(ltsImageRows[0].address === 'Piazza Centrale 3B', `051EA...: address atteso 'Piazza Centrale 3B', ottenuto '${ltsImageRows[0].address}'`)
+  }
+
+  // Guardia https: stessa licenza CC0 ma URL http -> nessuna immagine.
+  const firstImage = ltsImageItem.ImageGallery?.[0]
+  const httpClone: OdhEventItem = {
+    ...ltsImageItem,
+    ImageGallery: [{ ImageUrl: (firstImage?.ImageUrl ?? '').replace(/^https:/, 'http:'), License: firstImage?.License }]
+  }
+  assert(
+    (httpClone.ImageGallery?.[0]?.ImageUrl ?? '').startsWith('http://') && httpClone.ImageGallery?.[0]?.License === 'CC0',
+    'precondizione: il clone deve avere un URL http:// con License CC0'
+  )
+  const httpRows = transformAltoAdigeItems([httpClone], { dateFrom: '2024-10-01', dateTo: '2024-10-31' })
+  assert(
+    httpRows.length === 1 && httpRows[0].imageUrl === null,
+    `un URL http:// non deve diventare imageUrl, ottenuto '${httpRows[0]?.imageUrl}'`
   )
 
   const targetTest = 'transformAltoAdigeItems + deriveAltoAdigeCategory implementano il comportamento D-10/D-11/D-12 (19-01)'

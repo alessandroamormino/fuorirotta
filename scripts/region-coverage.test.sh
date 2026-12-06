@@ -288,6 +288,27 @@ http_code4="$(curl -s -o "${resp4}" -w '%{http_code}' --max-time 15 "http://127.
 [[ "${http_code4}" == "200" ]] || fail "S4: atteso 200 su /lombardia, ottenuto ${http_code4}"
 echo "S4 OK: GET /lombardia (regione viva) risponde 200"
 
+# --- S30: /lombardia rende al massimo TERRITORY_PAGE_EVENT_CAP schede e pesa
+# meno di 2 MB (Googlebot legge solo i primi 2 MB: con 1.175 schede la pagina
+# pesava 6 MB). Il tetto e' letto dal modulo, mai un letterale qui; idioma
+# mod.default ?? mod perche' Node 20 vede solo default. lib/eventOrdering.ts non
+# tocca il DB, quindi niente dev-db.sh. La riga "N eventi in programma" resta il
+# totale vero; React separa i nodi di testo con <!-- -->, tolto prima del grep.
+territory_cap="$(npx tsx -e '
+import("./lib/eventOrdering").then((mod) => { const m = mod.default ?? mod; console.log(String(m.TERRITORY_PAGE_EVENT_CAP)); process.exit(0) })
+' 2>&1)"
+[[ "${territory_cap}" =~ ^[0-9]+$ ]] || fail "S30: impossibile leggere TERRITORY_PAGE_EVENT_CAP da lib/eventOrdering.ts: ${territory_cap}"
+bytes4="$(wc -c < "${resp4}" | tr -d ' ')"
+[[ "${bytes4}" -lt 2000000 ]] || fail "S30: /lombardia pesa ${bytes4} byte, non sotto 2.000.000 (Googlebot legge solo i primi 2 MB)"
+cards4="$(grep -oE 'href="/eventi/[0-9]+"' "${resp4}" | sort -u | wc -l | tr -d ' ')"
+total4="$(sed 's/<!-- -->//g' "${resp4}" | grep -oE '[0-9]+ eventi in programma' | head -1 | grep -oE '^[0-9]+')"
+[[ "${total4}" =~ ^[0-9]+$ ]] || fail "S30: /lombardia non mostra la riga N eventi in programma"
+[[ "${total4}" -gt "${territory_cap}" ]] || fail "S30: il totale di /lombardia (${total4}) non supera il tetto (${territory_cap}): i dati locali non bastano a provare il tetto, non e' un difetto del codice"
+[[ "${cards4}" -eq "${territory_cap}" ]] || fail "S30: /lombardia rende ${cards4} schede, attese esattamente ${territory_cap} (il tetto)"
+grep -q 'href="#province"' "${resp4}" || fail "S30: l'avviso di /lombardia non porta a href=\"#province\""
+grep -q 'id="province"' "${resp4}" || fail "S30: /lombardia non ha un elemento id=\"province\" a cui l'avviso possa puntare"
+echo "S30 OK: /lombardia pesa ${bytes4} byte (< 2.000.000), ${cards4} schede (tetto ${territory_cap}), totale ${total4}, avviso con ancora #province"
+
 # --- S5: /zzz-non-esiste (slug non ISTAT) -> 404 ----------------------------
 http_code5="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "http://127.0.0.1:${port}/zzz-non-esiste")"
 [[ "${http_code5}" == "404" ]] || fail "S5: atteso 404 su /zzz-non-esiste, ottenuto ${http_code5}"
@@ -334,6 +355,21 @@ http_code15="$(curl -s -o "${resp15}" -w '%{http_code}' --max-time 15 "http://12
 [[ "${http_code15}" == "200" ]] || fail "S15: atteso 200 su /lombardia/bergamo, ottenuto ${http_code15}"
 grep -qE '/eventi/[0-9]+' "${resp15}" || fail "S15: /lombardia/bergamo risponde 200 ma il corpo non contiene alcun link a un evento"
 echo "S15 OK: GET /lombardia/bergamo (provincia viva) risponde 200 con almeno un evento"
+
+# --- S31: stesso tetto sulla pagina provincia (guardia di regressione: passa
+# anche a HEAD se bergamo ha al massimo il tetto di eventi, la prova rossa e'
+# S30). Il conteggio in testata e' il totale vero e la lista e' piena fino al tetto.
+cards15="$(grep -oE 'href="/eventi/[0-9]+"' "${resp15}" | sort -u | wc -l | tr -d ' ')"
+total15="$(sed 's/<!-- -->//g' "${resp15}" | grep -oE '[0-9]+ eventi? in programma' | head -1 | grep -oE '^[0-9]+')"
+[[ "${total15}" =~ ^[0-9]+$ ]] || fail "S31: /lombardia/bergamo non mostra la riga N eventi in programma"
+[[ "${cards15}" -ge 1 ]] || fail "S31: /lombardia/bergamo non rende alcuna scheda"
+[[ "${cards15}" -le "${territory_cap}" ]] || fail "S31: /lombardia/bergamo rende ${cards15} schede, piu' del tetto ${territory_cap}"
+if [[ "${total15}" -gt "${territory_cap}" ]]; then
+  [[ "${cards15}" -eq "${territory_cap}" ]] || fail "S31: /lombardia/bergamo ha totale ${total15} ma rende ${cards15} schede, attese ${territory_cap}"
+else
+  [[ "${cards15}" -eq "${total15}" ]] || fail "S31: /lombardia/bergamo ha totale ${total15} ma rende ${cards15} schede"
+fi
+echo "S31 OK: /lombardia/bergamo rende ${cards15} schede su totale ${total15} (tetto ${territory_cap})"
 
 # --- S16: /emilia-romagna/ferrara (provincia esistente, oggi sotto soglia)
 # -> 200 + noindex. D-11: mai 404, mai redirect per una provincia reale non
@@ -479,7 +515,55 @@ locs2="$(grep -oE '<loc>[^<]*</loc>' "${resp_sitemap2}" | grep -v '/eventi/')"
 [[ "${locs1}" == "${locs2}" ]] || fail "S14: due generazioni consecutive della sitemap producono un ordine diverso di URL regione/provincia"
 echo "S14 OK: due generazioni consecutive della sitemap producono lo stesso ordine di URL regione/provincia"
 
+
+# --- S27: /lombardia elenca come link le sue province vive, e ognuna e' anche
+# in sitemap: la pagina regione non deve linkare un hub che la sitemap non
+# dichiara (cioe' una provincia sotto soglia, che risponderebbe noindex).
+grep -q 'href="/lombardia/bergamo"' "${resp4}" || fail "S27: /lombardia non linka href=\"/lombardia/bergamo\" nella sezione Province"
+for province_slug27 in $(grep -oE 'href="/lombardia/[a-z0-9-]+"' "${resp4}" | sed -E 's#href="/lombardia/([a-z0-9-]+)"#\1#' | sort -u); do
+  grep -q "/lombardia/${province_slug27}</loc>" "${resp_sitemap}" || fail "S27: /lombardia linka la provincia ${province_slug27}, che non e' in sitemap"
+done
+echo "S27 OK: /lombardia linka le sue province vive, tutte presenti in sitemap"
+
+# --- S28: la home linka le regioni vive e nessuna spenta (veneto e molise sono
+# sotto soglia per S26 e S6). In next dev la prima compilazione di HomeClient e' lenta.
+resp28="${tmp_dir}/resp28.html"
+http_code28="$(curl -s -o "${resp28}" -w '%{http_code}' --max-time 120 "http://127.0.0.1:${port}/")"
+[[ "${http_code28}" == "200" ]] || fail "S28: atteso 200 su /, ottenuto ${http_code28}"
+for live_region28 in lombardia trentino-alto-adige; do
+  grep -q "href=\"/${live_region28}\"" "${resp28}" || fail "S28: la home non linka la regione viva /${live_region28}"
+done
+for off_region28 in veneto molise; do
+  grep -q "href=\"/${off_region28}\"" "${resp28}" && fail "S28: la home linka la regione spenta /${off_region28}"
+done
+echo "S28 OK: la home linka /lombardia e /trentino-alto-adige e nessuna regione spenta"
+
+# --- S29: le briciole della scheda evento linkano Regione e Provincia, ma solo
+# se sono hub vivi (in sitemap). Positivo: un evento di /lombardia/bergamo ha
+# href="/lombardia" e href="/lombardia/bergamo" nell'HTML del server (la nav e'
+# nascosta sotto lg solo via CSS). Negativo: un evento di una regione spenta non
+# deve linkare l'hub della sua regione (sarebbe un link a una pagina noindex).
+event_id29="$(grep -oE '/eventi/[0-9]+' "${resp15}" | head -1 | cut -d/ -f3)"
+[[ -n "${event_id29}" ]] || fail "S29: /lombardia/bergamo non elenca alcun evento da cui partire"
+resp29="${tmp_dir}/resp29.html"
+http_code29="$(curl -s -o "${resp29}" -w '%{http_code}' --max-time 60 "http://127.0.0.1:${port}/eventi/${event_id29}")"
+[[ "${http_code29}" == "200" ]] || fail "S29: atteso 200 su /eventi/${event_id29}, ottenuto ${http_code29}"
+grep -q 'href="/lombardia"' "${resp29}" || fail "S29: la scheda /eventi/${event_id29} (provincia di Bergamo) non linka href=\"/lombardia\" nelle briciole"
+grep -q 'href="/lombardia/bergamo"' "${resp29}" || fail "S29: la scheda /eventi/${event_id29} (provincia di Bergamo) non linka href=\"/lombardia/bergamo\" nelle briciole"
+
+live_slugs29="$(grep -oE '<loc>https?://[^/<]+/[a-z0-9-]+</loc>' "${resp_sitemap}" | sed -E 's#<loc>https?://[^/]+/([^<]+)</loc>#\1#' | grep -vE '^(privacy|cookie)$')"
+live_sql29="$(printf '%s\n' "${live_slugs29}" | sed "s/.*/'&'/" | paste -sd, -)"
+off_row29="$(psql_dev "SELECT id || '|' || region FROM events WHERE canonical_event_id IS NULL AND region IS NOT NULL AND region NOT LIKE '\\_\\_%' AND region NOT IN (${live_sql29:-''}) ORDER BY id LIMIT 1")"
+[[ -n "${off_row29}" ]] || fail "S29: nel Postgres locale non c'e' nessun evento canonico di una regione spenta: manca il dato per la prova negativa"
+off_id29="${off_row29%%|*}"
+off_region29="${off_row29#*|}"
+resp29b="${tmp_dir}/resp29b.html"
+http_code29b="$(curl -s -o "${resp29b}" -w '%{http_code}' --max-time 60 "http://127.0.0.1:${port}/eventi/${off_id29}")"
+[[ "${http_code29b}" == "200" ]] || fail "S29: atteso 200 su /eventi/${off_id29}, ottenuto ${http_code29b}"
+grep -qE "href=\"/${off_region29}[\"/]" "${resp29b}" && fail "S29: la scheda /eventi/${off_id29} linka l'hub della regione spenta ${off_region29}"
+echo "S29 OK: le briciole della scheda evento linkano /lombardia e /lombardia/bergamo (evento ${event_id29}) e nessun hub spento (evento ${off_id29}, regione ${off_region29})"
+
 stop_server
 
-echo "PASS: segnale di copertura (ROLL-03) + finestra 'in corso o futuri' allineata a /api/events (S8, 2026-09-20) + pagine /[regione]/[provincia] (ROLL-06) + sitemap province (ROLL-05) + indicatore di copertura /api/events (ROLL-04, Fase 15 piano 04) + cablaggio su app/HomeClient.tsx e sulla vista mappa mobile (ROLL-04 closure) — S1..S26 verdi"
+echo "PASS: segnale di copertura (ROLL-03) + finestra 'in corso o futuri' allineata a /api/events (S8, 2026-09-20) + pagine /[regione]/[provincia] (ROLL-06) + sitemap province (ROLL-05) + indicatore di copertura /api/events (ROLL-04, Fase 15 piano 04) + cablaggio su app/HomeClient.tsx e sulla vista mappa mobile (ROLL-04 closure) — S1..S31 verdi"
 exit 0
