@@ -480,6 +480,28 @@ locs2="$(grep -oE '<loc>[^<]*</loc>' "${resp_sitemap2}" | grep -v '/eventi/')"
 echo "S14 OK: due generazioni consecutive della sitemap producono lo stesso ordine di URL regione/provincia"
 
 
+# --- S27: /lombardia elenca come link le sue province vive, e ognuna e' anche
+# in sitemap: la pagina regione non deve linkare un hub che la sitemap non
+# dichiara (cioe' una provincia sotto soglia, che risponderebbe noindex).
+grep -q 'href="/lombardia/bergamo"' "${resp4}" || fail "S27: /lombardia non linka href=\"/lombardia/bergamo\" nella sezione Province"
+for province_slug27 in $(grep -oE 'href="/lombardia/[a-z0-9-]+"' "${resp4}" | sed -E 's#href="/lombardia/([a-z0-9-]+)"#\1#' | sort -u); do
+  grep -q "/lombardia/${province_slug27}</loc>" "${resp_sitemap}" || fail "S27: /lombardia linka la provincia ${province_slug27}, che non e' in sitemap"
+done
+echo "S27 OK: /lombardia linka le sue province vive, tutte presenti in sitemap"
+
+# --- S28: la home linka le regioni vive e nessuna spenta (veneto e molise sono
+# sotto soglia per S26 e S6). In next dev la prima compilazione di HomeClient e' lenta.
+resp28="${tmp_dir}/resp28.html"
+http_code28="$(curl -s -o "${resp28}" -w '%{http_code}' --max-time 120 "http://127.0.0.1:${port}/")"
+[[ "${http_code28}" == "200" ]] || fail "S28: atteso 200 su /, ottenuto ${http_code28}"
+for live_region28 in lombardia trentino-alto-adige; do
+  grep -q "href=\"/${live_region28}\"" "${resp28}" || fail "S28: la home non linka la regione viva /${live_region28}"
+done
+for off_region28 in veneto molise; do
+  grep -q "href=\"/${off_region28}\"" "${resp28}" && fail "S28: la home linka la regione spenta /${off_region28}"
+done
+echo "S28 OK: la home linka /lombardia e /trentino-alto-adige e nessuna regione spenta"
+
 # --- S29: le briciole della scheda evento linkano Regione e Provincia, ma solo
 # se sono hub vivi (in sitemap). Positivo: un evento di /lombardia/bergamo ha
 # href="/lombardia" e href="/lombardia/bergamo" nell'HTML del server (la nav e'
@@ -507,5 +529,5 @@ echo "S29 OK: le briciole della scheda evento linkano /lombardia e /lombardia/be
 
 stop_server
 
-echo "PASS: segnale di copertura (ROLL-03) + finestra 'in corso o futuri' allineata a /api/events (S8, 2026-09-20) + pagine /[regione]/[provincia] (ROLL-06) + sitemap province (ROLL-05) + indicatore di copertura /api/events (ROLL-04, Fase 15 piano 04) + cablaggio su app/HomeClient.tsx e sulla vista mappa mobile (ROLL-04 closure) — S1..S26 verdi"
+echo "PASS: segnale di copertura (ROLL-03) + finestra 'in corso o futuri' allineata a /api/events (S8, 2026-09-20) + pagine /[regione]/[provincia] (ROLL-06) + sitemap province (ROLL-05) + indicatore di copertura /api/events (ROLL-04, Fase 15 piano 04) + cablaggio su app/HomeClient.tsx e sulla vista mappa mobile (ROLL-04 closure) — S1..S29 verdi"
 exit 0

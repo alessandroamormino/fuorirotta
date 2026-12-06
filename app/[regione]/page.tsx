@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { getLiveRegions } from "@/lib/coverage/liveRegions";
+import Link from "next/link";
+import { getLiveRegions, getLiveProvinces, getProvinceDirectory, type ProvinceRef } from "@/lib/coverage/liveRegions";
 import { VALID_REGION_SLUGS } from "@/lib/scrapers/regionSlug";
 import { serializeEvent } from "@/lib/serializeEvent";
 import { Event } from "@/lib/types";
@@ -23,7 +24,7 @@ const BASE_URL = (
 
 type RegionPageData =
 	| { displayName: string; isLive: false; events: Event[] }
-	| { displayName: string; isLive: true; events: Event[] };
+	| { displayName: string; isLive: true; events: Event[]; provinces: ProvinceRef[] };
 
 // cache() deduplica fra generateMetadata e il componente pagina (stesso
 // pattern di app/eventi/[id]/page.tsx). T-15-03: il controllo dello slug
@@ -45,13 +46,23 @@ const getRegionData = cache(async (regione: string): Promise<RegionPageData | nu
 	// Stesso ordine della lista (lib/eventOrdering.ts): un evento in corso
 	// conta da oggi, cosi' in cima non finiscono le mostre aperte da mesi.
 	const windowStart = windowStartToday();
-	const rows = await prisma.event.findMany({
-		where: { region: regione, canonicalEventId: null, ...availableEventsWhere(windowStart) },
-		include: { comune: { select: { name: true, provinceCode: true } } },
-	});
+	const [rows, liveProvinces, directory] = await Promise.all([
+		prisma.event.findMany({
+			where: { region: regione, canonicalEventId: null, ...availableEventsWhere(windowStart) },
+			include: { comune: { select: { name: true, provinceCode: true } } },
+		}),
+		getLiveProvinces(),
+		getProvinceDirectory(),
+	]);
 	rows.sort(compareByWindowRelevance(windowStart));
 
-	return { displayName, isLive: true, events: rows.map(serializeEvent) };
+	// Province vive di QUESTA regione (le stesse in sitemap): i link interni
+	// puntano solo a hub indicizzabili.
+	const provinces = directory
+		.filter((p) => p.regionSlug === regione && liveProvinces.has(p.provinceCode))
+		.sort((a, b) => a.provinceName.localeCompare(b.provinceName, "it"));
+
+	return { displayName, isLive: true, events: rows.map(serializeEvent), provinces };
 });
 
 export async function generateMetadata(
@@ -149,6 +160,23 @@ export default async function RegionePage({
 				<div className="mt-4">
 					<FollowButton kind="region" followKey={regione} chip={regionChip(data.displayName)} />
 				</div>
+				{data.provinces.length > 0 && (
+					<nav aria-label="Province" className="mt-6">
+						<h2 className="font-display text-lg font-semibold text-foreground">Province</h2>
+						<ul className="mt-2 flex flex-wrap gap-x-5">
+							{data.provinces.map((p) => (
+								<li key={p.provinceCode}>
+									<Link
+										href={`/${p.regionSlug}/${p.provinceSlug}`}
+										className="inline-flex min-h-11 items-center text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									>
+										{p.provinceName}
+									</Link>
+								</li>
+							))}
+						</ul>
+					</nav>
+				)}
 				<div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
 					{data.events.map((event) => (
 						<EventCard key={event.id} event={event} />
