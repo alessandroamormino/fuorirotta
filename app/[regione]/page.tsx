@@ -15,6 +15,7 @@ import FollowButton from "@/components/follow/FollowButton";
 import { regionChip } from "@/lib/follows/keys";
 import { availableEventsWhere, windowStartToday } from "@/lib/dateWindow";
 import { compareByWindowRelevance, TERRITORY_PAGE_EVENT_CAP } from "@/lib/eventOrdering";
+import { summarizeTerritory, territoryIntro, territoryDescription, type TerritorySummary } from "@/lib/territorySummary";
 
 const BASE_URL = (
 	process.env.NEXT_PUBLIC_SITE_URL ||
@@ -24,7 +25,7 @@ const BASE_URL = (
 
 type RegionPageData =
 	| { displayName: string; isLive: false; events: Event[] }
-	| { displayName: string; isLive: true; events: Event[]; total: number; provinces: ProvinceRef[] };
+	| { displayName: string; isLive: true; events: Event[]; total: number; provinces: ProvinceRef[]; summary: TerritorySummary };
 
 // cache() deduplica fra generateMetadata e il componente pagina (stesso
 // pattern di app/eventi/[id]/page.tsx). T-15-03: il controllo dello slug
@@ -52,7 +53,11 @@ const getRegionData = cache(async (regione: string): Promise<RegionPageData | nu
 	const windowStart = windowStartToday();
 	const where = { region: regione, canonicalEventId: null, ...availableEventsWhere(windowStart) };
 	const [slim, liveProvinces, directory] = await Promise.all([
-		prisma.event.findMany({ where, select: { id: true, dateStart: true } }),
+		// Categoria e comune servono solo al riepilogo testuale (lib/territorySummary.ts).
+		prisma.event.findMany({
+			where,
+			select: { id: true, dateStart: true, canonicalCategory: true, comune: { select: { name: true } } },
+		}),
 		getLiveProvinces(),
 		getProvinceDirectory(),
 	]);
@@ -70,7 +75,14 @@ const getRegionData = cache(async (regione: string): Promise<RegionPageData | nu
 		.filter((p) => p.regionSlug === regione && liveProvinces.has(p.provinceCode))
 		.sort((a, b) => a.provinceName.localeCompare(b.provinceName, "it"));
 
-	return { displayName, isLive: true, events: rows.map(serializeEvent), total: slim.length, provinces };
+	return {
+		displayName,
+		isLive: true,
+		events: rows.map(serializeEvent),
+		total: slim.length,
+		provinces,
+		summary: summarizeTerritory(slim),
+	};
 });
 
 export async function generateMetadata(
@@ -96,7 +108,7 @@ export async function generateMetadata(
 
 	return {
 		title: `Eventi in ${data.displayName}`,
-		description: `Sagre, feste e manifestazioni in ${data.displayName}, aggiornate ogni giorno.`,
+		description: territoryDescription(`in ${data.displayName}`, data.total, data.summary),
 		alternates: { canonical },
 	};
 }
@@ -164,6 +176,9 @@ export default async function RegionePage({
 				</h1>
 				<p className="mt-1 text-muted-foreground">
 					{data.total} {data.total === 1 ? "evento in programma" : "eventi in programma"}
+				</p>
+				<p className="mt-3 max-w-3xl text-foreground-secondary">
+					{territoryIntro(`in ${data.displayName}`, data.summary)}
 				</p>
 				<div className="mt-4">
 					<FollowButton kind="region" followKey={regione} chip={regionChip(data.displayName)} />
