@@ -13,7 +13,7 @@ import Footer from "@/components/Footer";
 import FollowButton from "@/components/follow/FollowButton";
 import { provinceChip } from "@/lib/follows/keys";
 import { availableEventsWhere, windowStartToday } from "@/lib/dateWindow";
-import { compareByWindowRelevance } from "@/lib/eventOrdering";
+import { compareByWindowRelevance, TERRITORY_PAGE_EVENT_CAP } from "@/lib/eventOrdering";
 
 const BASE_URL = (
 	process.env.NEXT_PUBLIC_SITE_URL ||
@@ -23,7 +23,7 @@ const BASE_URL = (
 
 type ProvincePageData =
 	| { regionName: string; province: ProvinceRef; isLive: false; events: Event[] }
-	| { regionName: string; province: ProvinceRef; isLive: true; events: Event[] };
+	| { regionName: string; province: ProvinceRef; isLive: true; events: Event[]; total: number };
 
 // cache() deduplica fra generateMetadata e il componente pagina (stesso
 // contratto di app/[regione]/page.tsx e app/eventi/[id]/page.tsx). T-15-03:
@@ -53,17 +53,21 @@ const getProvinceData = cache(
 		// futuri) nello stesso ordine della lista — stesso contratto della
 		// pagina regione, vedi il commento li'.
 		const windowStart = windowStartToday();
+		// Tetto sulle schede, due passi: vedi il commento di app/[regione]/page.tsx.
+		const where = {
+			comune: { provinceCode: province.provinceCode },
+			canonicalEventId: null,
+			...availableEventsWhere(windowStart),
+		};
+		const slim = await prisma.event.findMany({ where, select: { id: true, dateStart: true } });
+		slim.sort(compareByWindowRelevance(windowStart));
 		const rows = await prisma.event.findMany({
-			where: {
-				comune: { provinceCode: province.provinceCode },
-				canonicalEventId: null,
-				...availableEventsWhere(windowStart),
-			},
+			where: { id: { in: slim.slice(0, TERRITORY_PAGE_EVENT_CAP).map((e) => e.id) } },
 			include: { comune: { select: { name: true, provinceCode: true } } },
 		});
 		rows.sort(compareByWindowRelevance(windowStart));
 
-		return { regionName, province, isLive: true, events: rows.map(serializeEvent) };
+		return { regionName, province, isLive: true, events: rows.map(serializeEvent), total: slim.length };
 	}
 );
 
@@ -165,7 +169,7 @@ export default async function ProvinciaPage({
 					Eventi in provincia di {data.province.provinceName}
 				</h1>
 				<p className="mt-1 text-muted-foreground">
-					{data.events.length} {data.events.length === 1 ? "evento in programma" : "eventi in programma"}
+					{data.total} {data.total === 1 ? "evento in programma" : "eventi in programma"}
 				</p>
 				<div className="mt-4">
 					<FollowButton kind="province" followKey={data.province.provinceCode} chip={provinceChip(data.province.provinceName)} />
@@ -175,6 +179,11 @@ export default async function ProvinciaPage({
 						<EventCard key={event.id} event={event} />
 					))}
 				</div>
+				{data.total > data.events.length && (
+					<p className="mt-6 text-sm text-muted-foreground">
+						Qui trovi i primi {data.events.length} eventi su {data.total}, dal più vicino nel tempo.
+					</p>
+				)}
 			</main>
 			<Footer />
 		</>
