@@ -1,6 +1,6 @@
 // Push di prova dal terminale (Fase 26, D-11). Nessun endpoint puo' mandare un push: l'unica strada e' questo
 // script, con accesso alla shell del server e la chiave APNs nel .env dell'host (D-17). Sull'host si lancia
-// con scripts/send-test-push.sh (container node:24.22.1-alpine); sul Mac, in sviluppo, direttamente con tsx.
+// con scripts/send-test-push.sh (container node:24-alpine (la versione del Dockerfile)); sul Mac, in sviluppo, direttamente con tsx.
 //
 // Tre modi:
 //   --reach                         senza alcuna credenziale: una chiave usa-e-getta contro entrambi gli host di
