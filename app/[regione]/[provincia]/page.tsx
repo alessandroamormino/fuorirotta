@@ -15,6 +15,8 @@ import { provinceChip } from "@/lib/follows/keys";
 import { availableEventsWhere, windowStartToday } from "@/lib/dateWindow";
 import { compareByWindowRelevance, TERRITORY_PAGE_EVENT_CAP } from "@/lib/eventOrdering";
 import { summarizeTerritory, territoryIntro, territoryDescription, type TerritorySummary } from "@/lib/territorySummary";
+import { getTheme } from "@/lib/themePages";
+import { ThemeLinks, ThemePage, themeMetadata } from "../themePage";
 
 const BASE_URL = (
 	process.env.NEXT_PUBLIC_SITE_URL ||
@@ -87,6 +89,9 @@ export async function generateMetadata(
 	{ params }: { params: Promise<{ regione: string; provincia: string }> }
 ): Promise<Metadata> {
 	const { regione, provincia } = await params;
+	// Il secondo segmento e' un tema (/lombardia/sagre) o una provincia (/lombardia/bergamo):
+	// nessuno slug di provincia italiana coincide con uno slug tema (lib/themePages.ts).
+	if (getTheme(provincia)) return themeMetadata(regione, null, provincia);
 	const data = await getProvinceData(regione, provincia);
 	if (!data) return { title: "Pagina non trovata" };
 
@@ -117,6 +122,7 @@ export default async function ProvinciaPage({
 	params: Promise<{ regione: string; provincia: string }>;
 }) {
 	const { regione, provincia } = await params;
+	if (getTheme(provincia)) return <ThemePage regione={regione} provincia={null} tema={provincia} />;
 	const data = await getProvinceData(regione, provincia);
 
 	// T-15-03: slug regione non ISTAT, o provincia che non appartiene a
@@ -189,6 +195,7 @@ export default async function ProvinciaPage({
 				<div className="mt-4">
 					<FollowButton kind="province" followKey={data.province.provinceCode} chip={provinceChip(data.province.provinceName)} />
 				</div>
+				<ThemeLinks hubPath={`/${regione}/${provincia}`} />
 				<div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
 					{data.events.map((event) => (
 						<EventCard key={event.id} event={event} />

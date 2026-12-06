@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { getLiveRegions, getLiveProvinces, getProvinceDirectory } from "@/lib/coverage/liveRegions";
+import { isIndexable, themeCounts } from "@/lib/themePages";
 
 // Force dynamic rendering to avoid database queries during build
 export const dynamic = 'force-dynamic';
@@ -80,9 +81,10 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
 	// da cui questa mappa legge. Ordinate regione poi provincia, entrambe
 	// alfabetiche (stesso motivo delle regioni sopra: due chiamate
 	// consecutive su dati invariati devono produrre lo stesso documento).
-	const [liveProvinceCodes, provinceDirectory] = await Promise.all([
+	const [liveProvinceCodes, provinceDirectory, counts] = await Promise.all([
 		getLiveProvinces(),
 		getProvinceDirectory(),
+		themeCounts(),
 	]);
 	const liveProvinceEntries = provinceDirectory
 		.filter((province) => liveProvinceCodes.has(province.provinceCode))
@@ -91,6 +93,17 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
 				a.regionSlug.localeCompare(b.regionSlug) ||
 				a.provinceSlug.localeCompare(b.provinceSlug)
 		);
+
+	// Pagine tema (lib/themePages.ts): solo sopra soglia e solo su territori vivi
+	// (sotto, la pagina e' noindex o 404). Ordine stabile per chiave.
+	const livePaths = new Set([
+		...liveRegionSlugs,
+		...liveProvinceEntries.map((p) => `${p.regionSlug}/${p.provinceSlug}`),
+	]);
+	const themePaths = [...counts.entries()]
+		.filter(([key, n]) => isIndexable(n) && livePaths.has(key.slice(0, key.lastIndexOf("/"))))
+		.map(([key]) => key)
+		.sort();
 
 	// Niente lastModified: updatedAt cambia a ogni passaggio dello scraper anche
 	// senza modifiche (6.218 URL su 8.543 "modificati oggi" il 2026-12-06), e un
@@ -127,6 +140,11 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
 		})),
 		...liveProvinceEntries.map((province) => ({
 			url: `${baseUrl}/${province.regionSlug}/${province.provinceSlug}`,
+			changeFrequency: "daily" as const,
+			priority: 0.5,
+		})),
+		...themePaths.map((path) => ({
+			url: `${baseUrl}/${path}`,
 			changeFrequency: "daily" as const,
 			priority: 0.5,
 		})),

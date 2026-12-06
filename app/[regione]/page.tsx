@@ -16,6 +16,7 @@ import { regionChip } from "@/lib/follows/keys";
 import { availableEventsWhere, windowStartToday } from "@/lib/dateWindow";
 import { compareByWindowRelevance, TERRITORY_PAGE_EVENT_CAP } from "@/lib/eventOrdering";
 import { summarizeTerritory, territoryIntro, territoryDescription, type TerritorySummary } from "@/lib/territorySummary";
+import { ThemeLinks } from "./themePage";
 
 const BASE_URL = (
 	process.env.NEXT_PUBLIC_SITE_URL ||
@@ -183,6 +184,7 @@ export default async function RegionePage({
 				<div className="mt-4">
 					<FollowButton kind="region" followKey={regione} chip={regionChip(data.displayName)} />
 				</div>
+				<ThemeLinks hubPath={`/${regione}`} />
 				{data.provinces.length > 0 && (
 					<nav id="province" aria-label="Province" className="mt-6">
 						<h2 className="font-display text-lg font-semibold text-foreground">Province</h2>
