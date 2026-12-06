@@ -49,6 +49,10 @@ fi
 # (nessun item della fixture e' "morto" per questa sorgente) — il margine
 # sopra 100 e' ampio apposta, cosi' la caduta del gate segnala una fixture
 # svuotata, non una fluttuazione naturale.
+# Aggiornato il 2026-12-06 (quick 261206-gvi): con i 4 item aggiunti la fixture
+# ne porta 155 e 154 producono almeno una riga nella stessa finestra (l'unico escluso
+# e' l'item LTS del 2024-10-03, fuori finestra apposta: il suo test usa una
+# finestra esplicita nel self-check).
 ADOPTION_THRESHOLD=100
 
 set +e
@@ -100,6 +104,8 @@ CATEGORY_NON_ALTRO_THRESHOLD_PCT=70
 # lib/scrapers/sources.ts (categoryMap dell'entry altoadige). Non puo'
 # scendere sotto il 70% (D-12): se la misura finale scendesse li, e
 # l'euristica a essere debole, non la soglia a dover scendere.
+# Misurato il 2026-12-06 dopo l'aggiunta dei 4 item (quick 261206-gvi):
+# 117/155 = 75.48% fuori da 'Altro' (stessa finestra), soglia invariata.
 
 set +e
 s3_output="$(npx tsx -e '
