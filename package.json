@@ -121,7 +121,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "~6.0"
   },
   "overrides": {
     "effect": "3.22.6"
