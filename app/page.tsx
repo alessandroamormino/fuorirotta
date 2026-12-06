@@ -8,6 +8,8 @@ import { availableEventsWhere, windowStartToday } from "@/lib/dateWindow";
 import { getLiveRegions } from "@/lib/coverage/liveRegions";
 import { VALID_REGION_SLUGS } from "@/lib/scrapers/regionSlug";
 
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || process.env.SITE_URL || "https://fuori-rotta.it").replace(/\/$/, "");
+
 export const revalidate = 300; // Rivalidate ogni 5 minuti
 
 // Titolo: vale il default del layout, solo "Fuorirotta" (scelta del titolare).
@@ -86,8 +88,19 @@ export default async function Home() {
 
 	// H1 solo per motori di ricerca e lettori di schermo: la home e' un guscio
 	// da applicazione a tutto schermo (12-11), un titolo visibile lo romperebbe.
+	// Nome del sito nei risultati Google (WebSite) e scheda dell'editore
+	// (Organization). Testo statico: nessun campo scrapato, niente escaping.
+	const siteLd = {
+		"@context": "https://schema.org",
+		"@graph": [
+			{ "@type": "WebSite", "@id": `${SITE_URL}/#website`, name: "Fuorirotta", url: `${SITE_URL}/`, inLanguage: "it-IT", publisher: { "@id": `${SITE_URL}/#organization` } },
+			{ "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: "Fuorirotta", url: `${SITE_URL}/`, logo: `${SITE_URL}/images/logo.svg` },
+		],
+	};
+
 	return (
 		<>
+			<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(siteLd) }} />
 			<h1 className="sr-only">Eventi, sagre e feste vicino a te</h1>
 			<HomeClient initialEvents={initialEvents} initialTotal={total} regionLinks={regionLinks} />
 		</>

@@ -1173,7 +1173,7 @@ export default function HomeClient({ initialEvents, initialTotal, regionLinks }:
 
 	// D-07: "l'ambito corrente (la destinazione se impostata, altrimenti
 	// l'etichetta di default)" — intestazione della lista, Task 2.
-	const listScopeLabel = searchFilters.location || "In tutta la Lombardia";
+	const listScopeLabel = searchFilters.location || "In tutta Italia";
 
 	// D-6: page e' currentPage bloccato dentro [1, lastPage] — copre il caso
 	// limite di un total che cala a parita' di filtri (una risposta piu'
