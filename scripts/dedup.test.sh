@@ -159,7 +159,11 @@ else
   # Raggrupparli come duplicati misurerebbe una promessa che il dedup non fa
   # — la sua regola confronta titoli normalizzati, e "..." normalizza a nulla.
   # Almeno 6 caratteri alfanumerici: un titolo vero, non un segnaposto.
-  mapfile_groups="$(psql_dev "SELECT comune_id || '|' || date_start::date || '|' || replace(lower(title), '|', ' ') FROM events WHERE comune_id IS NOT NULL AND length(regexp_replace(title, '[^[:alnum:]]', '', 'g')) >= 6 GROUP BY comune_id, date_start::date, lower(title) HAVING count(*) > 1 ORDER BY count(*) DESC LIMIT 3")"
+  # Esclusi anche i titoli con una barra verticale: il separatore della chiave e'
+  # la barra stessa, e sostituirla con uno spazio faceva fallire il confronto
+  # con lower(title) piu' sotto (visto il 2026-12-06 con "Guest Pass | Passeggiata
+  # notturna al castello" dopo l'ingestione locale reale di altoadige).
+  mapfile_groups="$(psql_dev "SELECT comune_id || '|' || date_start::date || '|' || lower(title) FROM events WHERE comune_id IS NOT NULL AND title NOT LIKE '%|%' AND length(regexp_replace(title, '[^[:alnum:]]', '', 'g')) >= 6 GROUP BY comune_id, date_start::date, lower(title) HAVING count(*) > 1 ORDER BY count(*) DESC LIMIT 3")"
 
   if [[ -z "${mapfile_groups//[[:space:]]/}" ]]; then
     fail "S4: nessun gruppo di duplicati presente nel database — l'asserzione non e' stata esercitata (prova di non-vacuita'), il dedup non e' verificabile su questi dati"
