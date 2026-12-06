@@ -13,6 +13,8 @@ import { todayInRome, windowStartToday } from "@/lib/dateWindow";
 import { findSiblings, siblingKey } from "@/lib/saved/resolve";
 import { formatDayRange } from "@/lib/calendar/links";
 import { ogCardContent } from "@/lib/og/card";
+import { getLiveRegions, getLiveProvinces, getProvinceDirectory } from "@/lib/coverage/liveRegions";
+import { VALID_REGION_SLUGS } from "@/lib/scrapers/regionSlug";
 import { OG_VERSION } from "@/lib/og/brand";
 import EventDetailClient from "./EventDetailClient";
 
@@ -222,20 +224,49 @@ export default async function EventDetailPage({
 	// Serializza l'evento composto per il client component (Date → string, Decimal → number)
 	const serializedEvent = composedEvent ? serializeEvent(composedEvent) : null;
 
+	// Briciole Regione > Provincia: solo hub vivi (in sitemap), mai un link a una
+	// pagina che risponderebbe noindex. Il comune ISTAT decide la provincia e da
+	// essa la regione, cosi' i due link sono sempre coerenti fra loro; senza comune
+	// si ripiega sulla regione assegnata dall'adattatore.
+	// ponytail: due query aggregate per ogni scheda servita (le stesse che paga gia'
+	// ogni /[regione]); se in pg_stat_statements pesano, memo per processo con TTL
+	// come app/sitemap.ts. Niente cache in lib/coverage/liveRegions.ts (D-04 Fase 15).
+	const loadHubLinks = async (): Promise<{ name: string; href: string }[]> => {
+		const [liveRegions, liveProvinces, directory] = await Promise.all([
+			getLiveRegions(),
+			getLiveProvinces(),
+			getProvinceDirectory(),
+		]);
+		const province = comune ? directory.find((p) => p.provinceCode === comune.provinceCode) : undefined;
+		const regionSlug = province?.regionSlug ?? composedEvent?.region ?? null;
+		const regionName = regionSlug ? VALID_REGION_SLUGS.get(regionSlug) : undefined;
+		const links: { name: string; href: string }[] = [];
+		if (regionSlug && regionName && liveRegions.has(regionSlug)) {
+			links.push({ name: regionName, href: `/${regionSlug}` });
+		}
+		if (province && liveProvinces.has(province.provinceCode)) {
+			links.push({ name: province.provinceName, href: `/${province.regionSlug}/${province.provinceSlug}` });
+		}
+		return links;
+	};
+
 	// SAVE-06: le altre date della serie (solo altoadige, torino, roma). "Non ancora
 	// finita" lo decide qui il server, come eventOver: l'orologio del browser nel render
 	// darebbe un albero diverso (errore di idratazione di React). Un errore della query
 	// non deve portarsi via la pagina: senza il blocco l'evento resta leggibile.
-	const siblings = event
-		? (
-				await findSiblings([{ source: event.source, sourceId: event.sourceId }], windowStartToday())
-					.then((m) => m.get(siblingKey(event.source, event.sourceId)) ?? [])
-					.catch((err) => {
-						console.error("[eventi/[id]] altre date non disponibili:", err);
-						return [];
-					})
-			).filter((s) => !isEventOver(s.dateStart, s.dateEnd))
-		: [];
+	const [rawSiblings, hubLinks] = await Promise.all([
+		findSiblings([{ source: event.source, sourceId: event.sourceId }], windowStartToday())
+			.then((m) => m.get(siblingKey(event.source, event.sourceId)) ?? [])
+			.catch((err) => {
+				console.error("[eventi/[id]] altre date non disponibili:", err);
+				return [];
+			}),
+		loadHubLinks().catch((err) => {
+			console.error("[eventi/[id]] briciole regione/provincia non disponibili:", err);
+			return [];
+		}),
+	]);
+	const siblings = rawSiblings.filter((s) => !isEventOver(s.dateStart, s.dateEnd));
 
 	return (
 		<>
@@ -260,6 +291,7 @@ export default async function EventDetailPage({
 				eventOver={composedEvent ? isEventOver(composedEvent.dateStart, composedEvent.dateEnd) : undefined}
 				canonicalUrl={isNaN(eventId) ? undefined : `${BASE_URL}/eventi/${eventId}`}
 				siblings={siblings}
+				hubLinks={hubLinks}
 				// D-02, D-08: il bottone "Ci sono stato" c'e' solo dal primo giorno (Roma); lo decide il server.
 				visitable={composedEvent ? visitDayFor(composedEvent.dateStart, composedEvent.dateEnd, todayInRome()) !== null : false}
 			/>

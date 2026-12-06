@@ -479,6 +479,32 @@ locs2="$(grep -oE '<loc>[^<]*</loc>' "${resp_sitemap2}" | grep -v '/eventi/')"
 [[ "${locs1}" == "${locs2}" ]] || fail "S14: due generazioni consecutive della sitemap producono un ordine diverso di URL regione/provincia"
 echo "S14 OK: due generazioni consecutive della sitemap producono lo stesso ordine di URL regione/provincia"
 
+
+# --- S29: le briciole della scheda evento linkano Regione e Provincia, ma solo
+# se sono hub vivi (in sitemap). Positivo: un evento di /lombardia/bergamo ha
+# href="/lombardia" e href="/lombardia/bergamo" nell'HTML del server (la nav e'
+# nascosta sotto lg solo via CSS). Negativo: un evento di una regione spenta non
+# deve linkare l'hub della sua regione (sarebbe un link a una pagina noindex).
+event_id29="$(grep -oE '/eventi/[0-9]+' "${resp15}" | head -1 | cut -d/ -f3)"
+[[ -n "${event_id29}" ]] || fail "S29: /lombardia/bergamo non elenca alcun evento da cui partire"
+resp29="${tmp_dir}/resp29.html"
+http_code29="$(curl -s -o "${resp29}" -w '%{http_code}' --max-time 60 "http://127.0.0.1:${port}/eventi/${event_id29}")"
+[[ "${http_code29}" == "200" ]] || fail "S29: atteso 200 su /eventi/${event_id29}, ottenuto ${http_code29}"
+grep -q 'href="/lombardia"' "${resp29}" || fail "S29: la scheda /eventi/${event_id29} (provincia di Bergamo) non linka href=\"/lombardia\" nelle briciole"
+grep -q 'href="/lombardia/bergamo"' "${resp29}" || fail "S29: la scheda /eventi/${event_id29} (provincia di Bergamo) non linka href=\"/lombardia/bergamo\" nelle briciole"
+
+live_slugs29="$(grep -oE '<loc>https?://[^/<]+/[a-z0-9-]+</loc>' "${resp_sitemap}" | sed -E 's#<loc>https?://[^/]+/([^<]+)</loc>#\1#' | grep -vE '^(privacy|cookie)$')"
+live_sql29="$(printf '%s\n' "${live_slugs29}" | sed "s/.*/'&'/" | paste -sd, -)"
+off_row29="$(psql_dev "SELECT id || '|' || region FROM events WHERE canonical_event_id IS NULL AND region IS NOT NULL AND region NOT LIKE '\\_\\_%' AND region NOT IN (${live_sql29:-''}) ORDER BY id LIMIT 1")"
+[[ -n "${off_row29}" ]] || fail "S29: nel Postgres locale non c'e' nessun evento canonico di una regione spenta: manca il dato per la prova negativa"
+off_id29="${off_row29%%|*}"
+off_region29="${off_row29#*|}"
+resp29b="${tmp_dir}/resp29b.html"
+http_code29b="$(curl -s -o "${resp29b}" -w '%{http_code}' --max-time 60 "http://127.0.0.1:${port}/eventi/${off_id29}")"
+[[ "${http_code29b}" == "200" ]] || fail "S29: atteso 200 su /eventi/${off_id29}, ottenuto ${http_code29b}"
+grep -qE "href=\"/${off_region29}[\"/]" "${resp29b}" && fail "S29: la scheda /eventi/${off_id29} linka l'hub della regione spenta ${off_region29}"
+echo "S29 OK: le briciole della scheda evento linkano /lombardia e /lombardia/bergamo (evento ${event_id29}) e nessun hub spento (evento ${off_id29}, regione ${off_region29})"
+
 stop_server
 
 echo "PASS: segnale di copertura (ROLL-03) + finestra 'in corso o futuri' allineata a /api/events (S8, 2026-09-20) + pagine /[regione]/[provincia] (ROLL-06) + sitemap province (ROLL-05) + indicatore di copertura /api/events (ROLL-04, Fase 15 piano 04) + cablaggio su app/HomeClient.tsx e sulla vista mappa mobile (ROLL-04 closure) — S1..S26 verdi"
