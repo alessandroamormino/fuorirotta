@@ -47,6 +47,15 @@ async function buildSitemap(): Promise<MetadataRoute.Sitemap> {
 				gte: from,
 			},
 			canonicalEventId: null,
+			// Stessa regola della pagina (app/eventi/[id]/page.tsx): senza
+			// descrizione e' noindex, e un URL in sitemap con noindex e' un segnale
+			// contraddittorio. description resta fuori dal select (egress invariato).
+			// ponytail: guarda la descrizione della riga canonica, non quella composta
+			// con i membri: una canonica senza descrizione propria ma con un membro che
+			// ce l'ha resta indicizzabile ma fuori sitemap (errore innocuo). Una
+			// descrizione fatta solo di tag resta in sitemap con la pagina noindex
+			// (non osservato): se servisse, normalizzare a null negli adattatori.
+			NOT: [{ description: null }, { description: "" }],
 		},
 		orderBy: {
 			dateStart: "asc",

@@ -75,8 +75,11 @@ export async function generateMetadata(
 	// Senza descrizione l'anteprima dice quando e dove (UI-SPEC, Copywriting
 	// Contract), non una frase uguale per tutti. Il comune viene dalla riga
 	// composta (include del getEvent sopra); in sua assenza il luogo scrapato.
-	const description = composedEvent.description
-		? decodeHtmlEntities(composedEvent.description.replace(/<[^>]*>/g, "")).slice(0, 160)
+	const plainDescription = decodeHtmlEntities(
+		(composedEvent.description ?? "").replace(/<[^>]*>/g, "")
+	).trim();
+	const description = plainDescription
+		? plainDescription.slice(0, 160)
 		: [
 				formatDayRange(
 					eventDays(composedEvent.dateStart, composedEvent.dateEnd).startDay,
@@ -93,6 +96,10 @@ export async function generateMetadata(
 	return {
 		title,
 		description,
+		// Senza descrizione la pagina e' titolo + data + comune: contenuto sottile
+		// per Google (~6.700 schede altoadige il 2026-12-06). follow resta vero.
+		// Stessa regola in app/sitemap.ts: mai in sitemap con noindex.
+		...(plainDescription ? {} : { robots: { index: false, follow: true } }),
 		alternates: { canonical },
 		openGraph: {
 			title,
