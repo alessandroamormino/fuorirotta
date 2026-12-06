@@ -95,8 +95,16 @@ export async function generateMetadata(
 				.join(" \u00b7 ");
 	const canonical = `${BASE_URL}/eventi/${eventId}`;
 
+	// Titolo per la ricerca: chi cerca una sagra scrive quasi sempre anche il paese.
+	// Il comune si aggiunge solo se il titolo non lo contiene gia'; titolo social invariato.
+	const comuneInfo = (composedEvent as { comune?: { name: string; provinceCode: string } | null }).comune;
+	const searchTitle =
+		comuneInfo && !title.toLowerCase().includes(comuneInfo.name.toLowerCase())
+			? `${title} a ${comuneInfo.name} (${comuneInfo.provinceCode})`
+			: title;
+
 	return {
-		title,
+		title: searchTitle,
 		description,
 		// Senza descrizione la pagina e' titolo + data + comune: contenuto sottile
 		// per Google (~6.700 schede altoadige il 2026-12-06). follow resta vero.
@@ -186,6 +194,12 @@ export default async function EventDetailPage({
 					? eventDays(composedEvent.dateStart, composedEvent.dateEnd).endDay
 					: undefined,
 				url: `${BASE_URL}/eventi/${eventId}`,
+				// Campi consigliati da Google per i risultati arricchiti. Tutte le fonti
+				// sono eventi dal vivo in un luogo fisico; nessuna segnala annullamenti.
+				// ponytail: EventScheduled fisso; se una fonte esporra' "annullato",
+				// mapparlo qui su EventCancelled.
+				eventStatus: "https://schema.org/EventScheduled",
+				eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
 				...(composedEvent.imageUrl ? { image: composedEvent.imageUrl } : {}),
 				// Google vuole location.address per mostrare l'evento nei risultati
 				// arricchiti: quando la sorgente non da' un indirizzo, il comune
@@ -268,6 +282,20 @@ export default async function EventDetailPage({
 	]);
 	const siblings = rawSiblings.filter((s) => !isEventOver(s.dateStart, s.dateEnd));
 
+	// Stesso percorso delle briciole visibili (Eventi > Regione > Provincia > evento),
+	// cosi' Google puo' mostrarlo al posto dell'URL nei risultati.
+	const breadcrumbLd = composedEvent
+		? {
+				"@context": "https://schema.org",
+				"@type": "BreadcrumbList",
+				itemListElement: [
+					{ name: "Eventi", item: `${BASE_URL}/` },
+					...hubLinks.map((l) => ({ name: l.name, item: `${BASE_URL}${l.href}` })),
+					{ name: decodeHtmlEntities(composedEvent.title), item: `${BASE_URL}/eventi/${eventId}` },
+				].map((entry, i) => ({ "@type": "ListItem", position: i + 1, ...entry })),
+			}
+		: null;
+
 	return (
 		<>
 			{jsonLd && (
@@ -280,6 +308,14 @@ export default async function EventDetailPage({
 					// gia' innocua nel payload. Escapando `<` il vettore si chiude.
 					dangerouslySetInnerHTML={{
 						__html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+					}}
+				/>
+			)}
+			{breadcrumbLd && (
+				<script
+					type="application/ld+json"
+					dangerouslySetInnerHTML={{
+						__html: JSON.stringify(breadcrumbLd).replace(/</g, "\\u003c"),
 					}}
 				/>
 			)}
