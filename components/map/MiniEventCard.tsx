@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { formatEventRange } from "@/lib/eventStatus";
 import { decodeHtmlEntities, cn } from "@/lib/utils";
@@ -34,13 +35,16 @@ interface MiniEventCardProps {
  * formattata basta — stesso contratto gia' scelto per il popup.
  */
 export default function MiniEventCard({ event, className, metaClassName }: MiniEventCardProps) {
+	// Stesso ripiego di EventCard: immagine che non risponde -> segnaposto.
+	const [failedSrc, setFailedSrc] = useState<string | null>(null);
 	return (
 		<Link href={`/eventi/${event.id}`} className={cn("flex gap-3 rounded-md p-1", className)}>
 			<div className="relative h-[62px] w-[62px] shrink-0 overflow-hidden rounded-sm bg-surface">
-				{event.imageUrl ? (
+				{event.imageUrl && event.imageUrl !== failedSrc ? (
 					// Mitigazione T-12-06/T-12-15: imageUrl resta un src, mai un href.
 					<img
 						src={event.imageUrl}
+						onError={() => setFailedSrc(event.imageUrl ?? null)}
 						alt={decodeHtmlEntities(event.title)}
 						className="h-full w-full object-cover"
 					/>
