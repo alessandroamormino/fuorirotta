@@ -2,7 +2,7 @@
 # Push di prova dal terminale del server (Fase 26, D-11): lancia scripts/send-test-push.ts con gli stessi
 # argomenti (--reach | --token <hex> --env sandbox|production | --user <id|e-mail> [--title T] [--body B]).
 #
-# Stessa scelta di scripts/cron-maintenance.sh, in breve: lo script gira DENTRO node:24.22.1-alpine col
+# Stessa scelta di scripts/cron-maintenance.sh, in breve: lo script gira DENTRO l'immagine Node del Dockerfile col
 # checkout montato, non sull'host. L'engine di Prisma sul disco e' musl (generato nell'immagine) e il Node
 # dell'host e' vecchio; nell'immagine dell'app non ci sono ne' scripts/ ne' tsx.
 #
@@ -16,6 +16,7 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" >/dev/null 2>&1 && pwd -P)"
 root_dir="$(dirname -- "${script_dir}")"
+node_image="$(awk '/^FROM node:/{print $2; exit}' "${root_dir}/Dockerfile")"  # una sola fonte: il FROM che aggiorna Dependabot
 env_file="${ENV_FILE:-${root_dir}/.env}"
 
 read_env_var() {
@@ -49,5 +50,5 @@ fi
 docker run --rm \
   -v "${root_dir}:/app" -w /app \
   -e DATABASE_URL -e APNS_KEY_ID -e APNS_PRIVATE_KEY_B64 -e APPLE_TEAM_ID -e APPLE_APP_BUNDLE_ID \
-  node:24.22.1-alpine \
+  "${node_image}" \
   npx --yes tsx scripts/send-test-push.ts "$@"

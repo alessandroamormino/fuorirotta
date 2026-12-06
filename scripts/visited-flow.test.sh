@@ -130,8 +130,11 @@ insert_event() {
   # insert_event <source_id> <titolo> <date_start> <date_end> <canonical_event_id|NULL> -> id
   psql_dev "INSERT INTO events (source, source_id, title, date_start, date_end, canonical_event_id) VALUES ('${test_source}', '$1', '$2', $3, $4, $5) RETURNING id" | head -n 1
 }
-noon() { echo "date_trunc('day', now()) + interval '12 hours' + interval '$1 days'"; }
-day_str() { psql_dev "SELECT to_char(date_trunc('day', now()) + interval '$1 days', 'YYYY-MM-DD')" | head -n 1; }
+# Giorni di Roma, come l'app: col giorno UTC del database, fra la mezzanotte di Roma e
+# quella UTC "domani" cadeva nell'oggi di Roma e W1 vedeva iniziato l'evento di domani.
+rome_day0="date_trunc('day', now() AT TIME ZONE 'Europe/Rome')"
+noon() { echo "((${rome_day0} + interval '12 hours' + interval '$1 days') AT TIME ZONE 'Europe/Rome') AT TIME ZONE 'UTC'"; }
+day_str() { psql_dev "SELECT to_char(${rome_day0} + interval '$1 days', 'YYYY-MM-DD')" | head -n 1; }
 
 a_id="$(insert_event gate-a 'Visita A' "$(noon -1)" "$(noon 1)" NULL)"
 m_id="$(insert_event gate-m 'Visita M' "$(noon -1)" "$(noon 1)" "${a_id}")"
@@ -430,8 +433,9 @@ mint_user u11
 snap_json() { # <sourceId> <titolo> <giorni-fa inizio> <giorni-fa fine> [categoria] [sourceUrl] -> istantanea JSON
   node -e '
     const [sid, title, s, e, cat, url] = process.argv.slice(1)
-    // Mezzogiorno UTC: lo stesso giorno a Roma in ogni stagione, come noon().
-    const d = (n) => { const x = new Date(); x.setUTCHours(12, 0, 0, 0); return new Date(x.getTime() - Number(n) * 86400000).toISOString() }
+    // Mezzogiorno UTC del giorno di OGGI A ROMA: lo stesso giorno a Roma in ogni stagione, come noon() e day_str().
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date())
+    const d = (n) => new Date(Date.parse(today + "T12:00:00Z") - Number(n) * 86400000).toISOString()
     console.log(JSON.stringify({ title: title.replace("@NUL", "\u0000"), dateStart: d(s), dateEnd: d(e), place: null, category: cat || "Sagre e feste", source: process.argv[7], sourceId: sid, sourceUrl: url || null }))
   ' "$1" "$2" "$3" "$4" "${5:-}" "${6:-}" "${test_source}"
 }

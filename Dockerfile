@@ -5,7 +5,7 @@
 # ma `docker compose build` riusa quello in cache, quindi una correzione di
 # sicurezza di Node non arriva mai da sola (CVE-2026-111497, ottobre 2026).
 # Stessa versione in scripts/deploy.sh e scripts/cron-maintenance.sh.
-FROM node:24.22.1-alpine AS base
+FROM node:24.23.0-alpine AS base
 
 # Install dependencies only when needed
 FROM base AS deps

@@ -217,6 +217,8 @@ export default function EventDetailClient({ initialEvent, canonicalUrl, eventOve
 	// evento il confronto torna falso da solo, senza un effect di reset.
 	const [heroLoadedId, setHeroLoadedId] = useState<Event["id"] | null>(null);
 	const heroLoaded = event !== null && heroLoadedId === event.id;
+	// Immagine che non risponde (fonte che ha cambiato foto): segnaposto, non l'alt su bianco.
+	const [heroFailedId, setHeroFailedId] = useState<Event["id"] | null>(null);
 	const [barScrolled, setBarScrolled] = useState(false);
 	const [navSheetOpen, setNavSheetOpen] = useState(false);
 	const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
@@ -553,7 +555,7 @@ export default function EventDetailClient({ initialEvent, canonicalUrl, eventOve
 							    foto verticali e' intenzionale. A 1024px e oltre l'hero vive
 							    dentro la colonna di testo (D-8): -mx-4/lg:mx-0 annulla il
 							    gutter px-4 del contenitore SOLO sotto 1024px. */}
-							{event.imageUrl ? (
+							{event.imageUrl && heroFailedId !== event.id ? (
 								<div
 									className={cn(
 										// NIENTE w-full qui: width:100% fissa la larghezza a quella del
@@ -586,6 +588,7 @@ export default function EventDetailClient({ initialEvent, canonicalUrl, eventOve
 										loading="eager"
 										decoding="async"
 										onLoad={() => setHeroLoadedId(event.id)}
+										onError={() => setHeroFailedId(event.id)}
 										className="block w-full h-auto object-contain max-h-[46dvh] lg:max-h-[50dvh]"
 									/>
 								</div>

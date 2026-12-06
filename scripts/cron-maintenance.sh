@@ -36,6 +36,7 @@ set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" >/dev/null 2>&1 && pwd -P)"
 root_dir="$(dirname -- "${script_dir}")"
+node_image="$(awk '/^FROM node:/{print $2; exit}' "${root_dir}/Dockerfile")"  # una sola fonte: il FROM che aggiorna Dependabot
 env_file="${ENV_FILE:-${root_dir}/.env}"
 
 if [[ ! -f "${env_file}" ]]; then
@@ -95,7 +96,7 @@ timestamp="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 if docker run --rm \
   -v "${root_dir}:/app" -w /app \
   -e DATABASE_URL="${database_url}" \
-  node:24.22.1-alpine \
+  "${node_image}" \
   npx --yes tsx scripts/maintenance-job.ts; then
   status_word="ok"
 else

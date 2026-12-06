@@ -96,19 +96,19 @@
     "@prisma/client": "^7.10.1",
     "@radix-ui/react-dialog": "^1.1.23",
     "@radix-ui/react-popover": "^1.1.23",
-    "better-auth": "1.7.10",
+    "better-auth": "1.7.29",
     "cheerio": "^1.2.0",
     "date-fns": "^4.1.0",
-    "domhandler": "^5.0.3",
-    "framer-motion": "^12.23.26",
-    "he": "^1.2.0",
-    "jose": "6.2.12",
-    "lucide-react": "^0.562.0",
+    "domhandler": "^6.0.1",
+    "framer-motion": "^15.0.1",
+    "he": "^2.0.0",
+    "jose": "6.3.0",
+    "lucide-react": "^1.88.0",
     "mapbox-gl": "^3.17.0",
     "next": "16.5.0",
     "prisma": "^7.10.1",
-    "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -117,10 +117,13 @@
     "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "dotenv": "^17.2.3",
+    "dotenv": "^18.0.10",
     "eslint": "^9",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "~6.0"
+  },
+  "overrides": {
+    "effect": "3.22.6"
   }
 }

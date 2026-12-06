@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Event } from "@/lib/types";
 import { eventStatus, formatEventRange } from "@/lib/eventStatus";
 import Link from "next/link";
@@ -31,6 +32,10 @@ interface EventCardProps {
  * resa.
  */
 export default function EventCard({ event, distanceKm, highlighted, onHoverStart, onHoverEnd }: EventCardProps) {
+	// Un URL immagine che non risponde piu' (la fonte ha cambiato foto prima del
+	// prossimo passaggio dello scraper) mostrerebbe il solo alt su fondo bianco: si
+	// ripiega sul segnaposto della categoria.
+	const [failedSrc, setFailedSrc] = useState<string | null>(null);
 	const status = eventStatus(event.dateStart, event.dateEnd);
 	const title = decodeHtmlEntities(
 		event.title.toLowerCase().charAt(0).toUpperCase() + event.title.toLowerCase().slice(1)
@@ -56,9 +61,10 @@ export default function EventCard({ event, distanceKm, highlighted, onHoverStart
 						highlighted ? "shadow-[0_0_0_2px_var(--primary)]" : "shadow-[var(--elev-ring)]"
 					)}
 				>
-					{event.imageUrl ? (
+					{event.imageUrl && event.imageUrl !== failedSrc ? (
 						<img
 							src={event.imageUrl}
+							onError={() => setFailedSrc(event.imageUrl ?? null)}
 							alt={event.title}
 							className="h-full w-full object-cover [will-change:transform] group-hover:scale-[1.03]"
 							style={{ transition: "transform var(--motion-base) var(--ease-standard)" }}

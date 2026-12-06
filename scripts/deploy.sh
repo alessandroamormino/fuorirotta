@@ -88,8 +88,9 @@ log "checkout su $(git rev-parse --short HEAD)"
 # il client. La CLI di Prisma legge .env tramite prisma.config.ts (dotenv
 # toglie da se' le virgolette) e migra su DIRECT_URL.
 # Versione esatta come nel Dockerfile: un tag mobile resterebbe quello in cache.
-in_node() { docker run --rm -v "${ROOT}:/app" -w /app node:24.22.1-alpine "$@"; }
-log "npm ci sul checkout (node:24.22.1-alpine)"
+node_image="$(awk '/^FROM node:/{print $2; exit}' "${ROOT}/Dockerfile")"  # una sola fonte: il FROM che aggiorna Dependabot
+in_node() { docker run --rm -v "${ROOT}:/app" -w /app "${node_image}" "$@"; }
+log "npm ci sul checkout (${node_image})"
 in_node npm ci --no-audit --no-fund >/dev/null
 log "migrate deploy"
 in_node npx prisma migrate deploy

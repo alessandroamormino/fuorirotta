@@ -86,7 +86,7 @@ const TEXT_W = 1200 - 2 * PAD - ICON - 32
 
 export function OgCard(content: OgCardContent) {
   const b = OG_BRAND
-  const { Icon } = categoryVisual(content.kicker)
+  const { iconData } = categoryVisual(content.kicker)
   return (
     <div
       style={{
@@ -102,7 +102,11 @@ export function OgCard(content: OgCardContent) {
       <div style={{ display: 'flex', width: 1200, height: b.bandHeight, backgroundColor: content.bandColor }} />
       {/* color sul contenitore: i cerchi pieni di Lucide (fill="currentColor", la tavolozza) Satori li legge dal colore CSS, non dallo stroke. */}
       <div style={{ display: 'flex', position: 'absolute', right: PAD, top: 150, color: content.bandColor }}>
-        <Icon size={ICON} color={content.bandColor} strokeWidth={1.5} />
+        <svg width={ICON} height={ICON} viewBox="0 0 24 24" fill="none" stroke={content.bandColor} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+          {iconData.node.map(([Tag, attrs], i) => (
+            <Tag key={i} {...attrs} />
+          ))}
+        </svg>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: PAD, paddingRight: PAD, marginTop: 48 }}>
         <div style={{ fontSize: 32, lineHeight: 1.2, color: b.inkSecondary }}>{content.kicker}</div>

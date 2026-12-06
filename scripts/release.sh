@@ -30,8 +30,25 @@ if [[ -n "${last}" && "$(printf '%s\n%s\n' "${last}" "${tag}" | sort -V | tail -
 fi
 
 sha="$(git rev-parse HEAD)"
-ci="$(gh run list --commit "${sha}" --workflow ci.yml --json status,conclusion \
-  --jq 'map(select(.status == "completed")) | map(.conclusion) | unique | join(",")')"
+ci_state() {
+  gh run list --commit "${sha}" --workflow ci.yml --json status,conclusion \
+    --jq 'map(select(.status == "completed")) | map(.conclusion) | unique | join(",")'
+}
+ci="$(ci_state)"
+# Un merge automatico di Dependabot (fatto col GITHUB_TOKEN) non fa partire la CI
+# sul push a main: se su questo commit non c'e' nessuna esecuzione, la si lancia qui.
+if [[ -z "${ci}" && "$(gh run list --commit "${sha}" --workflow ci.yml --json status --jq length)" == "0" ]]; then
+  echo "release: nessuna CI su ${sha:0:7} (merge automatico?): la lancio e aspetto" >&2
+  gh workflow run ci.yml --ref "$(git rev-parse --abbrev-ref HEAD)"
+  for _ in $(seq 1 30); do
+    id="$(gh run list --commit "${sha}" --workflow ci.yml --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+    [[ -n "${id}" ]] && break
+    sleep 2
+  done
+  [[ -n "${id:-}" ]] || die "la CI lanciata su ${sha:0:7} non e' comparsa"
+  gh run watch "${id}" --exit-status >/dev/null || true
+  ci="$(ci_state)"
+fi
 [[ "${ci}" == "success" ]] || die "la CI di ${sha:0:7} non e' verde (${ci:-nessuna esecuzione completata}): aspetta o correggi"
 
 git tag -a "${tag}" -m "${tag}"
