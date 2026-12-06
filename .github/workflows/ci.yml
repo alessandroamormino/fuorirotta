@@ -12,6 +12,8 @@ name: CI
 on:
   push:
   pull_request:
+  # scripts/release.sh la lancia quando un merge automatico non l'ha fatta partire.
+  workflow_dispatch:
 
 jobs:
   gate:
@@ -29,6 +31,11 @@ jobs:
       # postinstall esegue gia' `prisma generate`: senza, tsc non conosce i
       # tipi del client e fallisce.
       - run: npm ci
+
+      # Zero vulnerabilita', anche negli strumenti di sviluppo: un avviso nuovo
+      # rende rossa la CI anche se la PR non c'entra, ed e' voluto.
+      - name: Audit
+        run: npm audit
 
       # Bloccante: zero errori e zero warning. --max-warnings 0 perche' un
       # warning tollerato oggi e' il debito che nessuno guarda domani.

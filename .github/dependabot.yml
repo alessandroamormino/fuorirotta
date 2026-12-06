@@ -1,0 +1,53 @@
+# Aggiornamenti automatici (2026-12-06): ogni lunedi' una PR per ecosistema con
+# patch e minor raggruppate; le major arrivano una per PR. Le PR non major si
+# uniscono da sole a CI verde (.github/workflows/dependabot-automerge.yml).
+# Le correzioni di sicurezza arrivano subito, fuori da questo calendario.
+# Fuori portata: i pacchetti Swift dell'app iOS stanno nel progetto Xcode
+# (project.pbxproj), che Dependabot non legge: vanno aggiornati a mano.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 10
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Deve restare la major di Node in produzione (Dockerfile).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Il FROM node del Dockerfile; gli script del server leggono da li' la stessa immagine.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    ignore:
+      # Node segue la LTS 24 finche' non si sceglie di passare alla prossima.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: "chore(docker)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(ci)"
