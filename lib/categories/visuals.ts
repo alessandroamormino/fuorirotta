@@ -16,22 +16,39 @@
  * consumato sia da componenti (StatusBadge/CategoryPlaceholder) sia,
  * a partire dal piano 12-03, dai pin della mappa.
  */
-import { PartyPopper, Music, Palette, Store, Activity, Wine, Tag, type LucideIcon } from 'lucide-react'
+import { PartyPopper, Music, Palette, Store, Activity, Wine, Tag, type LucideIcon, type LucideIconData } from 'lucide-react'
+import * as partyPopperIcon from 'lucide-react/icons/party-popper'
+import * as musicIcon from 'lucide-react/icons/eighth-notes' // music e' un alias senza __iconData
+import * as paletteIcon from 'lucide-react/icons/palette'
+import * as storeIcon from 'lucide-react/icons/store'
+import * as activityIcon from 'lucide-react/icons/activity'
+import * as wineIcon from 'lucide-react/icons/wine'
+import * as tagIcon from 'lucide-react/icons/tag'
 import { CANONICAL_CATEGORIES, FALLBACK_CATEGORY, type CanonicalCategory } from './taxonomy'
 
 export interface CategoryVisual {
   token: string
   Icon: LucideIcon
+  /** I tracciati SVG dell'icona, per chi non puo' renderizzare un componente client. */
+  iconData: LucideIconData
 }
 
+// lucide-react 1: le icone sono componenti client ("use client") e la card OG
+// (ImageResponse, lato server) le chiamerebbe come funzioni: errore e risposta
+// vuota. I dati SVG li espone lo stesso pacchetto, per icona, sul sottopercorso
+// pubblico "lucide-react/icons/*" (campo __iconData, non dichiarato nei tipi).
+// ponytail: campo con il trattino basso; se sparisce, la card OG lo dice subito
+// (check:event-pages S19).
+const data = (m: unknown): LucideIconData => (m as { __iconData: LucideIconData }).__iconData
+
 export const CATEGORY_VISUALS: Record<CanonicalCategory, CategoryVisual> = {
-  'Sagre e feste': { token: '--category-sagre', Icon: PartyPopper },
-  'Musica e spettacolo': { token: '--category-musica', Icon: Music },
-  'Arte e cultura': { token: '--category-arte', Icon: Palette },
-  'Fiere e mercati': { token: '--category-fiere', Icon: Store },
-  'Sport e outdoor': { token: '--category-sport', Icon: Activity },
-  'Food & Wine': { token: '--category-food', Icon: Wine },
-  Altro: { token: '--category-altro', Icon: Tag },
+  'Sagre e feste': { token: '--category-sagre', Icon: PartyPopper, iconData: data(partyPopperIcon) },
+  'Musica e spettacolo': { token: '--category-musica', Icon: Music, iconData: data(musicIcon) },
+  'Arte e cultura': { token: '--category-arte', Icon: Palette, iconData: data(paletteIcon) },
+  'Fiere e mercati': { token: '--category-fiere', Icon: Store, iconData: data(storeIcon) },
+  'Sport e outdoor': { token: '--category-sport', Icon: Activity, iconData: data(activityIcon) },
+  'Food & Wine': { token: '--category-food', Icon: Wine, iconData: data(wineIcon) },
+  Altro: { token: '--category-altro', Icon: Tag, iconData: data(tagIcon) },
 }
 
 /**
